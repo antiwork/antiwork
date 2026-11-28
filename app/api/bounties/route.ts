@@ -116,8 +116,11 @@ async function fetchIssuesForRepo(repo: string): Promise<GitHubIssue[]> {
     "User-Agent": "Antiwork-Bounties-App",
   };
 
-  if (process.env.GH_TOKEN) {
-    headers.Authorization = `token ${process.env.GH_TOKEN}`;
+  // Production sets GITHUB_TOKEN. Unauthenticated requests share a 60/hour
+  // per-IP limit, which Cloudflare's shared egress IPs exhaust.
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  if (token) {
+    headers.Authorization = `token ${token}`;
   }
 
   while (true) {
