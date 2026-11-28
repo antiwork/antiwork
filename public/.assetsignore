@@ -1,0 +1,4 @@
+# Read by wrangler when uploading Workers static assets.
+# Over the 25 MiB per-file limit for Workers static assets, and nothing
+# links to it since the 2024 Q4 deck was removed.
+2024/q4/flexile-support-custom-docs.mp4
