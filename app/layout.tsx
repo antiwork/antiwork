@@ -17,7 +17,8 @@ export default function RootLayout({
     <html lang="en">
       <body>
         {children}
-        <Analytics />
+        {/* Vercel Web Analytics only works when hosted on Vercel. */}
+        {process.env.VERCEL && <Analytics />}
       </body>
     </html>
   );

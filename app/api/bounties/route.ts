@@ -52,23 +52,23 @@ interface CachedData {
 const CACHE_KEY = "bounties:data";
 const CACHE_TTL_SECONDS = 10 * 60; // 10 minutes
 
-let redis: Redis | null = null;
-
-function getRedis(): Redis | null {
+// One connection per request: Cloudflare Workers can't share a socket between
+// requests, so a module-level client hangs concurrent requests.
+function createRedis(): Redis | null {
   if (!process.env.REDIS_URL) {
     return null;
   }
-  if (!redis) {
-    redis = new Redis(process.env.REDIS_URL, {
-      maxRetriesPerRequest: 3,
-      lazyConnect: true,
-    });
-  }
-  return redis;
+  return new Redis(process.env.REDIS_URL, {
+    maxRetriesPerRequest: 3,
+    lazyConnect: true,
+    // Skip the CLIENT SETINFO and INFO round trips ioredis makes before the
+    // first command; they add latency to every new connection.
+    enableReadyCheck: false,
+    disableClientInfo: true,
+  });
 }
 
-async function getCachedData(): Promise<CachedData | null> {
-  const client = getRedis();
+async function getCachedData(client: Redis | null): Promise<CachedData | null> {
   if (!client) return null;
 
   try {
@@ -82,8 +82,10 @@ async function getCachedData(): Promise<CachedData | null> {
   return null;
 }
 
-async function setCachedData(data: CachedData): Promise<void> {
-  const client = getRedis();
+async function setCachedData(
+  client: Redis | null,
+  data: CachedData
+): Promise<void> {
   if (!client) return;
 
   try {
@@ -93,8 +95,7 @@ async function setCachedData(data: CachedData): Promise<void> {
   }
 }
 
-async function clearCache(): Promise<void> {
-  const client = getRedis();
+async function clearCache(client: Redis | null): Promise<void> {
   if (!client) return;
 
   try {
@@ -115,8 +116,11 @@ async function fetchIssuesForRepo(repo: string): Promise<GitHubIssue[]> {
     "User-Agent": "Antiwork-Bounties-App",
   };
 
-  if (process.env.GH_TOKEN) {
-    headers.Authorization = `token ${process.env.GH_TOKEN}`;
+  // Production sets GITHUB_TOKEN. Unauthenticated requests share a 60/hour
+  // per-IP limit, which Cloudflare's shared egress IPs exhaust.
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  if (token) {
+    headers.Authorization = `token ${token}`;
   }
 
   while (true) {
@@ -159,20 +163,22 @@ async function fetchIssuesForRepo(repo: string): Promise<GitHubIssue[]> {
 }
 
 export async function GET(request: Request) {
+  let redis: Redis | null = null;
   try {
+    redis = createRedis();
     const { searchParams } = new URL(request.url);
     const forceRefresh = searchParams.get("refresh") === "true";
 
     // Try to get cached data from Redis (unless force refresh)
     if (!forceRefresh) {
-      const cachedData = await getCachedData();
+      const cachedData = await getCachedData(redis);
       if (cachedData) {
         console.log("Serving cached bounties data from Redis");
         return NextResponse.json(cachedData);
       }
     } else {
       console.log("Force refresh requested, clearing cache");
-      await clearCache();
+      await clearCache(redis);
     }
 
     console.log("Fetching fresh bounties data from GitHub API");
@@ -220,7 +226,7 @@ export async function GET(request: Request) {
     };
 
     // Cache the data in Redis
-    await setCachedData(responseData);
+    await setCachedData(redis, responseData);
 
     return NextResponse.json(responseData);
   } catch (error) {
@@ -232,5 +238,7 @@ export async function GET(request: Request) {
       },
       { status: 500 }
     );
+  } finally {
+    redis?.disconnect();
   }
 }
