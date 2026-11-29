@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import Redis from "ioredis";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import {
   REPOSITORIES,
   getBountyValue,
@@ -52,57 +52,58 @@ interface CachedData {
 const CACHE_KEY = "bounties:data";
 const CACHE_TTL_SECONDS = 10 * 60; // 10 minutes
 
-// One connection per request: Cloudflare Workers can't share a socket between
-// requests, so a module-level client hangs concurrent requests.
-function createRedis(): Redis | null {
-  if (!process.env.REDIS_URL) {
-    return null;
-  }
-  return new Redis(process.env.REDIS_URL, {
-    maxRetriesPerRequest: 3,
-    lazyConnect: true,
-    // Skip the CLIENT SETINFO and INFO round trips ioredis makes before the
-    // first command; they add latency to every new connection.
-    enableReadyCheck: false,
-    disableClientInfo: true,
-  });
+interface BountiesCache {
+  get(key: string, type: "json"): Promise<CachedData | null>;
+  put(
+    key: string,
+    value: string,
+    options: { expirationTtl: number }
+  ): Promise<void>;
 }
 
-async function getCachedData(client: Redis | null): Promise<CachedData | null> {
-  if (!client) return null;
+// The Workers KV namespace bound as CACHE in wrangler.jsonc. Outside Workers
+// (e.g. plain `next dev`) there is no Cloudflare context and the route skips
+// caching.
+function getCache(): BountiesCache | null {
+  let env: Record<string, unknown>;
+  try {
+    env = getCloudflareContext().env as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const cache = env.CACHE as BountiesCache | undefined;
+  if (!cache) {
+    // On Workers without the binding every request would hit GitHub.
+    console.warn("CACHE KV binding missing; bounties are not cached");
+  }
+  return cache ?? null;
+}
+
+async function getCachedData(
+  cache: BountiesCache | null
+): Promise<CachedData | null> {
+  if (!cache) return null;
 
   try {
-    const data = await client.get(CACHE_KEY);
-    if (data) {
-      return JSON.parse(data) as CachedData;
-    }
+    return await cache.get(CACHE_KEY, "json");
   } catch (error) {
-    console.error("Redis get error:", error);
+    console.error("KV get error:", error);
   }
   return null;
 }
 
 async function setCachedData(
-  client: Redis | null,
+  cache: BountiesCache | null,
   data: CachedData
 ): Promise<void> {
-  if (!client) return;
+  if (!cache) return;
 
   try {
-    await client.setex(CACHE_KEY, CACHE_TTL_SECONDS, JSON.stringify(data));
+    await cache.put(CACHE_KEY, JSON.stringify(data), {
+      expirationTtl: CACHE_TTL_SECONDS,
+    });
   } catch (error) {
-    console.error("Redis set error:", error);
-  }
-}
-
-async function clearCache(client: Redis | null): Promise<void> {
-  if (!client) return;
-
-  try {
-    await client.del(CACHE_KEY);
-    console.log("Redis cache cleared");
-  } catch (error) {
-    console.error("Redis delete error:", error);
+    console.error("KV put error:", error);
   }
 }
 
@@ -163,22 +164,21 @@ async function fetchIssuesForRepo(repo: string): Promise<GitHubIssue[]> {
 }
 
 export async function GET(request: Request) {
-  let redis: Redis | null = null;
   try {
-    redis = createRedis();
+    const cache = getCache();
     const { searchParams } = new URL(request.url);
     const forceRefresh = searchParams.get("refresh") === "true";
 
-    // Try to get cached data from Redis (unless force refresh)
+    // Try to get cached data from KV (unless force refresh). A refresh skips
+    // the read and the fresh result below overwrites the cached copy.
     if (!forceRefresh) {
-      const cachedData = await getCachedData(redis);
+      const cachedData = await getCachedData(cache);
       if (cachedData) {
-        console.log("Serving cached bounties data from Redis");
+        console.log("Serving cached bounties data from KV");
         return NextResponse.json(cachedData);
       }
     } else {
-      console.log("Force refresh requested, clearing cache");
-      await clearCache(redis);
+      console.log("Force refresh requested, skipping cache");
     }
 
     console.log("Fetching fresh bounties data from GitHub API");
@@ -225,8 +225,8 @@ export async function GET(request: Request) {
       errors: errors.length > 0 ? errors : undefined,
     };
 
-    // Cache the data in Redis
-    await setCachedData(redis, responseData);
+    // Cache the data in KV
+    await setCachedData(cache, responseData);
 
     return NextResponse.json(responseData);
   } catch (error) {
@@ -238,7 +238,5 @@ export async function GET(request: Request) {
       },
       { status: 500 }
     );
-  } finally {
-    redis?.disconnect();
   }
 }
