@@ -8,9 +8,16 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS",
   },
-  // Only the *.workers.dev URL for now. Add the antiwork.com routes or
-  // custom domains here at cutover.
+  // antiwork.com is attached as a custom domain in Cloudflare, not here, so
+  // deploys don't change routing.
   "workers_dev": true,
+  // Cache for /api/bounties (replaces Redis).
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "881d6948f0e541b982f5b2a374695b43",
+    },
+  ],
   "observability": {
     "enabled": true,
   },
