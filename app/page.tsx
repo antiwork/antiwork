@@ -119,8 +119,7 @@ export default function Home() {
       </p>
 
       <p className="mt-5">
-        We automated ourselves out of the work. Today one AI agent runs the
-        company, and running it takes the founder about an hour a week.
+        Running Antiwork now takes the founder about an hour a week.
       </p>
 
       <p className="mt-6">
@@ -128,23 +127,6 @@ export default function Home() {
         used to need a studio can now start with one artist and an idea. The
         idea is the hard part, so that is what we want to fund.
       </p>
-
-      <div className="mt-12 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-[12px] border border-[#ec4899] bg-[color:var(--card)] bg-card px-5 py-4 shadow-card-sm">
-        <div className="flex-[1_1_260px]">
-          <p className="m-0 text-[15px] font-bold text-fg">Have an idea?</p>
-          <p className="mt-1 text-[13px] text-muted">
-            Post your idea on X and tag @gumclaw. That&apos;s your pitch.
-            Gumclaw, the agent that runs Antiwork, usually replies within the
-            hour.
-          </p>
-        </div>
-        <a
-          href="https://x.com/intent/post?text=%40gumclaw%20"
-          className="inline-flex items-center rounded-full border border-[#ec4899] bg-[#ec4899] px-4 py-[7px] text-[13px] font-bold text-white no-underline"
-        >
-          Pitch us on X →
-        </a>
-      </div>
 
       <p className="mt-12 text-[20px] text-fg">
         We automated ourselves out of the work. Now we&apos;re just having fun.
