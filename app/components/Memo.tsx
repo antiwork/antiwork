@@ -180,12 +180,19 @@ export function Memo() {
       </p>
 
       <p className="mt-8 text-[20px] text-fg">
+        To apply, you must have made over <strong>$10,000</strong> in lifetime
+        earnings on Gumroad.
+      </p>
+
+      <p className="mt-8 text-[20px] text-fg">
         There are two options. Pick yours.
       </p>
 
       <div className="mt-8">
         <div className="mx-auto max-w-[280px]">
-          <Box>You want to make a video game</Box>
+          <Box>You have made over $10K on Gumroad</Box>
+          <Wire active={path !== null} />
+          <Box active={path !== null}>You want to make a video game</Box>
           <Wire active={path !== null} />
           <Box active={path !== null}>
             <strong>Is the idea your own?</strong>
