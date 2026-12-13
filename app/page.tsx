@@ -182,8 +182,8 @@ export default function Home() {
       </p>
 
       <p className="mt-5">
-        Gumroad is a platform for creators and artists, built by creators and
-        artists. This is the same idea, pointed at video games.
+        Gumroad is a platform for creators and artists, built by them. This is
+        the same idea, pointed at video games.
       </p>
 
       <p className="mt-6">
