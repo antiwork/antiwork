@@ -109,11 +109,11 @@ test("a seller over $10K gets the form, with the option they picked", async () =
   assert.match(html, /value="fulltime" checked/);
   assert.match(
     html,
-    /I want hourly freelance work <span class="muted">· \$50 an hour</
+    /I want hourly work <span class="muted">· \$50 an hour, up to 35 hours a week</
   );
   assert.match(
     html,
-    /I want a full-time job <span class="muted">· \$88K a year/
+    /I want a full-time job <span class="muted">· \$88K a year, remote, 35 hours a week, 20% time on your own game</
   );
   assert.match(html, /\$10K to build it, up to \$1M afterwards/);
   assert.ok(!html.includes("<b>"), "the seller's name is escaped");
@@ -277,7 +277,7 @@ test("issueFor works without a name, email or link", () => {
     "pitch",
     ""
   );
-  assert.match(issue.title, /^u_9 · \$15,000 · I want hourly freelance work$/);
+  assert.match(issue.title, /^u_9 · \$15,000 · I want hourly work$/);
   assert.match(issue.body, /not shared/);
   assert.ok(!issue.body.includes("**Link:**"));
 });

@@ -23,13 +23,13 @@ export const OPTIONS = {
   },
   hourly: {
     label: "option-2-job-hourly",
-    title: "I want hourly freelance work",
-    detail: "$50 an hour",
+    title: "I want hourly work",
+    detail: "$50 an hour, up to 35 hours a week",
   },
   fulltime: {
     label: "option-2-job-full-time",
     title: "I want a full-time job",
-    detail: "$88K a year, with your 20% time",
+    detail: "$88K a year, remote, 35 hours a week, 20% time on your own game",
   },
 };
 

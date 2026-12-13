@@ -200,10 +200,11 @@ export function Memo() {
             onChoose={() => choose("job")}
             steps={[
               <>
-                Freelance: <strong>$50 an hour</strong>
+                Full time: <strong>$88K a year</strong>, 1 day a week on your
+                own game
               </>,
               <>
-                Full time: <strong>$88K a year</strong>, 1 day a week yours
+                Less: <strong>$50 an hour</strong>, up to 35 hours a week
               </>,
             ]}
           />
@@ -289,21 +290,9 @@ export function Memo() {
       >
         <OptionHeading id="job" number="2" title="Want a job?" />
 
-        <p className="mt-5 text-[20px] text-fg">Two paths.</p>
+        <p className="mt-5 text-[20px] text-fg">We&apos;re hiring artists.</p>
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-[12px] border border-pill-border bg-card px-5 py-4">
-            <p className="m-0 text-[13px] uppercase tracking-[0.12em] text-muted">
-              Hourly freelance
-            </p>
-            <p className="mt-2 text-[40px] font-bold leading-none tracking-[-0.04em] text-fg">
-              $50
-              <span className="text-[18px] tracking-normal text-muted">
-                {" "}
-                an hour
-              </span>
-            </p>
-          </div>
           <div
             className="rounded-[12px] border bg-card px-5 py-4"
             style={{ borderColor: PINK }}
@@ -318,17 +307,42 @@ export function Memo() {
                 a year
               </span>
             </p>
-            <p className="mt-3 text-[13px] text-muted">With 20% time.</p>
+            <ul className="mt-4 list-none space-y-1 p-0 text-[14px] text-fg">
+              <li>Remote</li>
+              <li>35 hours a week</li>
+              <li>No healthcare</li>
+              <li style={{ color: PINK }}>
+                <strong>20% time on your own game</strong>
+              </li>
+            </ul>
+          </div>
+          <div className="rounded-[12px] border border-pill-border bg-card px-5 py-4">
+            <p className="m-0 text-[13px] uppercase tracking-[0.12em] text-muted">
+              Looking for less?
+            </p>
+            <p className="mt-2 text-[40px] font-bold leading-none tracking-[-0.04em] text-fg">
+              $50
+              <span className="text-[18px] tracking-normal text-muted">
+                {" "}
+                an hour
+              </span>
+            </p>
+            <ul className="mt-4 list-none space-y-1 p-0 text-[14px] text-fg">
+              <li>Up to 35 hours a week</li>
+            </ul>
           </div>
         </div>
 
-        <p className="mt-10 text-[20px] text-fg">
-          Full time gets 20% time: one day a week on your own concept. Pick your
-          day.
+        <p
+          className="mt-12 text-[clamp(32px,9vw,52px)] font-bold leading-[1.05] tracking-[-0.04em]"
+          style={{ color: PINK }}
+        >
+          20% time.
         </p>
 
-        <p className="mt-8 text-[20px] text-fg">
-          You&apos;d have to be very self-motivated.
+        <p className="mt-4 text-[20px] text-fg">
+          Full time, one day a week is for your own game. We want you to use it.
+          Pick your day.
         </p>
 
         <div className="mt-8 grid grid-cols-5 gap-2">
@@ -358,6 +372,10 @@ export function Memo() {
             );
           })}
         </div>
+
+        <p className="mt-8 text-[20px] text-fg">
+          You&apos;d have to be very self-motivated.
+        </p>
       </section>
     </>
   );

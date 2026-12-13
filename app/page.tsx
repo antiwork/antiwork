@@ -5,7 +5,7 @@ import { Memo } from "@/app/components/Memo";
 export const metadata: Metadata = {
   title: "Antiwork — $10K for artists with ideas.",
   description:
-    "We pay artists to make video games. $10K for your own idea, up to $1M after. Or a job: $50 an hour freelance, or $88K a year full time.",
+    "We pay artists to make video games. $10K for your own idea, up to $1M after. Or a job: $88K a year, remote, 35 hours a week, with 20% time on your own game.",
 };
 
 const HEADER = [
