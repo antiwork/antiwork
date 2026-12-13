@@ -5,7 +5,7 @@ import { Memo } from "@/app/components/Memo";
 export const metadata: Metadata = {
   title: "Antiwork — $10K for artists with ideas.",
   description:
-    "Startup funding, applied to video games. $10,000 for artists with ideas to build their thing, and up to $1,000,000 afterwards. Or a job at $50 an hour with one day a week for your own concept. For creators who have made over $10,000 on Gumroad.",
+    "We pay artists to make video games. $10K for your own idea, up to $1M after. Or a job: $50 an hour freelance, or $88K a year full time.",
 };
 
 const HEADER = [
@@ -53,13 +53,11 @@ export default function Home() {
       </p>
 
       <p className="mt-5">
-        Gumroad is a platform for creators and artists, built by them. This is
-        the same idea, pointed at video games.
+        Gumroad is by and for creators and artists. So is this.
       </p>
 
       <p className="mt-6">
-        Startups get a little money to build the first version, and more once
-        the concept is there. We want to fund video games the same way.
+        We fund games like startups: money to start, more when it works.
       </p>
 
       <a
