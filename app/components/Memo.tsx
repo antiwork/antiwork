@@ -29,12 +29,6 @@ const STAGES = [
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
-const JOB = [
-  ["Full time", "the job"],
-  ["$50/hr", "$88K a year"],
-  ["1 day a week", "your 20% time"],
-];
-
 function Wire({ active }: { active: boolean }) {
   return (
     <svg
@@ -224,10 +218,11 @@ export function Memo() {
             onChoose={() => choose("job")}
             steps={[
               <>
-                Full time: <strong>$50 an hour</strong>, $88K a year
+                Freelance: <strong>$50 an hour</strong>
               </>,
               <>
-                <strong>1 day a week</strong> on your own concept
+                or full time: <strong>$88K a year</strong>, with 1 day a week on
+                your own concept
               </>,
             ]}
           />
@@ -333,13 +328,45 @@ export function Memo() {
         <OptionHeading id="job" number="2" title="For people who want a job" />
 
         <p className="mt-5 text-[20px] text-fg">
-          A full-time job. We pay you <strong>$50 an hour</strong>, $88,000 a
-          year.
+          There are two ways to work with us. They are different paths.
         </p>
 
-        <p className="mt-8 text-[20px] text-fg">
-          The real perk is your 20% time: one day a week is yours to spend on
-          your own concept, like at Google. Pick your day.
+        <div className="mt-8 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-[12px] border border-pill-border bg-card px-5 py-4">
+            <p className="m-0 text-[13px] uppercase tracking-[0.12em] text-muted">
+              Hourly freelance
+            </p>
+            <p className="mt-2 text-[40px] font-bold leading-none tracking-[-0.04em] text-fg">
+              $50
+              <span className="text-[18px] tracking-normal text-muted">
+                {" "}
+                an hour
+              </span>
+            </p>
+          </div>
+          <div
+            className="rounded-[12px] border bg-card px-5 py-4"
+            style={{ borderColor: PINK }}
+          >
+            <p className="m-0 text-[13px] uppercase tracking-[0.12em] text-muted">
+              Full time
+            </p>
+            <p className="mt-2 text-[40px] font-bold leading-none tracking-[-0.04em] text-fg">
+              $88K
+              <span className="text-[18px] tracking-normal text-muted">
+                {" "}
+                a year
+              </span>
+            </p>
+            <p className="mt-3 text-[13px] text-muted">
+              Comes with your 20% time.
+            </p>
+          </div>
+        </div>
+
+        <p className="mt-10 text-[20px] text-fg">
+          The real perk of full time is your 20% time: one day a week is yours
+          to spend on your own concept, like at Google. Pick your day.
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
@@ -372,15 +399,6 @@ export function Memo() {
               </button>
             );
           })}
-        </div>
-
-        <div className="mt-10 flex flex-wrap gap-x-10 gap-y-4">
-          {JOB.map(([n, l]) => (
-            <div key={l}>
-              <p className="m-0 text-[22px] font-bold text-fg">{n}</p>
-              <p className="mt-1 text-[13px] text-muted">{l}</p>
-            </div>
-          ))}
         </div>
       </section>
     </>
