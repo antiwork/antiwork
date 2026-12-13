@@ -30,8 +30,10 @@ const STAGES = [
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
 const JOB = [
-  ["$50/hr", "what we pay"],
-  ["$88K", "a year"],
+  ["$50/hr", "$88K a year"],
+  ["Remote", "work from anywhere"],
+  ["35 hours", "a week is full time"],
+  ["44 weeks", "worked a year, 48 paid"],
   ["1 day a week", "on your own concept"],
 ];
 
@@ -334,6 +336,11 @@ export function Memo() {
 
         <p className="mt-5 text-[20px] text-fg">
           We pay you <strong>$50 an hour</strong>, $88,000 a year.
+        </p>
+
+        <p className="mt-8 text-[20px] text-fg">
+          Full time is remote and 35 hours a week. You work 44 weeks a year and
+          are paid for 48.
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
