@@ -107,6 +107,8 @@ test("a seller over $10K gets the form, with the option they picked", async () =
   assert.match(html, /You&#39;re in|You're in/);
   assert.match(html, /\$25,000/);
   assert.match(html, /value="job" checked/);
+  assert.match(html, /\$50 an hour, \$88K a year/);
+  assert.match(html, /\$10K to build it, up to \$1M afterwards/);
   assert.ok(!html.includes("<b>"), "the seller's name is escaped");
   const token = calls.find((call) => call.url.endsWith("/oauth/token"));
   assert.equal(token.init.body.get("client_secret"), "client-secret");

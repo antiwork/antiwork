@@ -16,8 +16,16 @@ const MAX_PITCH = 5000;
 const MAX_LINK = 500;
 
 export const OPTIONS = {
-  idea: { label: "option-1-own-idea", title: "I have my own idea" },
-  job: { label: "option-2-job", title: "I want a job" },
+  idea: {
+    label: "option-1-own-idea",
+    title: "I have my own idea",
+    detail: "$10K to build it, up to $1M afterwards",
+  },
+  job: {
+    label: "option-2-job",
+    title: "I want a job",
+    detail: "full time, $50 an hour, $88K a year",
+  },
 };
 
 const encoder = new TextEncoder();
@@ -289,7 +297,7 @@ async function callback(request, env) {
   const choices = Object.entries(OPTIONS)
     .map(
       ([key, option]) =>
-        `<label><input type="radio" name="option" value="${key}"${key === payload.option ? " checked" : ""} required>${escapeHtml(option.title)}</label>`
+        `<label><input type="radio" name="option" value="${key}"${key === payload.option ? " checked" : ""} required>${escapeHtml(option.title)} <span class="muted">· ${escapeHtml(option.detail)}</span></label>`
     )
     .join("");
 
