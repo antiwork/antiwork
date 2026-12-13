@@ -30,11 +30,9 @@ const STAGES = [
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
 const JOB = [
-  ["$50/hr", "$84K a year"],
-  ["Remote", "work from anywhere"],
-  ["35 hours", "a week is full time"],
-  ["44 weeks", "worked a year, 48 paid"],
-  ["1 day a week", "on your own concept"],
+  ["Full time", "the job"],
+  ["$50/hr", "$88K a year"],
+  ["1 day a week", "your 20% time"],
 ];
 
 function Wire({ active }: { active: boolean }) {
@@ -226,7 +224,7 @@ export function Memo() {
             onChoose={() => choose("job")}
             steps={[
               <>
-                <strong>$50 an hour</strong>, $84K a year
+                Full time: <strong>$50 an hour</strong>, $88K a year
               </>,
               <>
                 <strong>1 day a week</strong> on your own concept
@@ -335,17 +333,17 @@ export function Memo() {
         <OptionHeading id="job" number="2" title="For people who want a job" />
 
         <p className="mt-5 text-[20px] text-fg">
-          We pay you <strong>$50 an hour</strong>, $84,000 a year.
+          A full-time job. We pay you <strong>$50 an hour</strong>, $88,000 a
+          year.
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
-          Full time is remote and 35 hours a week. You work 44 weeks a year and
-          are paid for 48.
+          The real perk is your 20% time: one day a week is yours to spend on
+          your own concept, like at Google. Pick your day.
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
-          One day a week is yours to spend on your own concept, like
-          Google&apos;s 20% time. Pick your day.
+          You would have to be very self-motivated.
         </p>
 
         <div className="mt-8 grid grid-cols-5 gap-2">
