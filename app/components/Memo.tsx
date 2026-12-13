@@ -300,7 +300,7 @@ export function Memo() {
               className="cursor-pointer rounded-full border px-4 py-[7px] text-[13px] font-bold text-white"
               style={{ borderColor: PINK, background: PINK }}
             >
-              {stage === STAGES.length - 1 ? "Start over" : "× 10 →"}
+              {stage === STAGES.length - 1 ? "Start over" : "Grow it 10×"}
             </button>
           </figcaption>
         </figure>
