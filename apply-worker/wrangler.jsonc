@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "antiwork-apply",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-25",
+  // The memo on antiwork.com is a static site, so this Worker is the only
+  // server: it signs applicants in with Gumroad and files their submissions.
+  "routes": [{ "pattern": "apply.antiwork.com", "custom_domain": true }],
+  "vars": {
+    "SITE_URL": "https://antiwork.com",
+    // Where submissions are filed, one GitHub issue each.
+    "GITHUB_REPO": "antiwork/artist-applications",
+    // $10,000 of lifetime Gumroad sales, net of refunds.
+    "MIN_CENTS": "1000000",
+  },
+  // Secrets (set by the deploy workflow from repository secrets):
+  //   GUMROAD_CLIENT_ID, GUMROAD_CLIENT_SECRET  the Gumroad OAuth application
+  //   SESSION_SECRET                            signs the state and the form
+  //   GITHUB_TOKEN                              can create issues in GITHUB_REPO
+  "observability": { "enabled": true },
+}
