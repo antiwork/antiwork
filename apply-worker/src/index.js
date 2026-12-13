@@ -23,13 +23,13 @@ export const OPTIONS = {
   },
   hourly: {
     label: "option-2-job-hourly",
-    title: "I want hourly freelance work",
-    detail: "$50 an hour",
+    title: "I want hourly work",
+    detail: "$50 an hour, up to 35 hours a week",
   },
   fulltime: {
     label: "option-2-job-full-time",
     title: "I want a full-time job",
-    detail: "$88K a year, with your 20% time",
+    detail: "$88K a year, remote, 35 hours a week, 20% time on your own game",
   },
 };
 
@@ -429,7 +429,10 @@ async function submit(request, env) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-    if (request.method === "GET" && pathname === "/start") {
+    // HEAD (link checkers, `curl -I`) gets what GET gets on the two pages
+    // that only redirect; the runtime drops the body.
+    const read = request.method === "GET" || request.method === "HEAD";
+    if (read && pathname === "/start") {
       return start(request, env);
     }
     if (request.method === "GET" && pathname === "/callback") {
@@ -438,7 +441,7 @@ export default {
     if (request.method === "POST" && pathname === "/submit") {
       return submit(request, env);
     }
-    if (request.method === "GET" && pathname === "/") {
+    if (read && pathname === "/") {
       return Response.redirect(env.SITE_URL, 302);
     }
     return problem("Not found", "There is nothing at this address.", env, 404);
