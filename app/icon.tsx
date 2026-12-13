@@ -1,6 +1,9 @@
 import { ImageResponse } from "next/og";
 import { Logo } from "./components/Logo";
 
+// Built once at build time: the site is a static export.
+export const dynamic = "force-static";
+
 // Image metadata
 export const size = {
   width: 32,
