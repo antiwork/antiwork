@@ -1,14 +1,64 @@
 import type { Metadata } from "next";
 import { Font } from "@/app/components/Font";
-import { ProductLink } from "@/app/components/ProductLink";
-import { AskGumclaw } from "@/app/components/AskGumclaw";
-import { ArchitectureDiagram } from "@/app/components/ArchitectureDiagram";
 
 export const metadata: Metadata = {
-  title: "Antiwork — We automated ourselves out of the work.",
+  title: "Antiwork — $10K for artists with ideas.",
   description:
-    "Since 2023, Gumroad has run its operations through a single AI agent. This is how.",
+    "Startup funding, applied to video games. $10,000 for artists with ideas to build their thing, and up to $1,000,000 afterwards. Or a job at $50 an hour with one day a week for your own concept.",
 };
+
+const HEADER = [
+  ["To", "Artists with ideas"],
+  ["From", "Antiwork"],
+  ["Date", "December 13, 2026"],
+  ["Re", "Money for your idea, or a job"],
+];
+
+const STEPS = [
+  {
+    amount: "$10K",
+    label: "Build your thing.",
+    height: 28,
+    color: "var(--faint)",
+  },
+  {
+    amount: "$100K",
+    label: "Build more of it.",
+    height: 76,
+    color: "var(--muted)",
+  },
+  {
+    amount: "$1M",
+    label: "Make it a AAA game.",
+    height: 148,
+    color: "#ec4899",
+  },
+];
+
+const JOB = [
+  ["$50/hr", "what we pay"],
+  ["$88K", "a year"],
+  ["1 day a week", "on your own concept"],
+];
+
+function Option({
+  id,
+  number,
+  title,
+}: {
+  id: string;
+  number: string;
+  title: string;
+}) {
+  return (
+    <p
+      id={id}
+      className="mt-16 scroll-mt-6 border-t border-pill-border pt-6 text-[13px] uppercase tracking-[0.18em] text-muted"
+    >
+      <span className="text-[#ec4899]">Option {number}</span> · {title}
+    </p>
+  );
+}
 
 export default function Home() {
   return (
@@ -23,23 +73,29 @@ export default function Home() {
         </span>
       </div>
 
-      <p className="mt-8 text-[20px] text-fg">
-        We automated ourselves out of the work.
+      <p className="mt-10 text-[13px] uppercase tracking-[0.18em] text-muted">
+        Memo
       </p>
 
-      <p className="mt-8 text-[20px] text-fg">
-        Today one AI agent runs the company.
+      <dl className="mt-4 grid grid-cols-[64px_1fr] gap-y-1 border-y border-pill-border py-4 text-[14px]">
+        {HEADER.map(([term, value]) => (
+          <div key={term} className="contents">
+            <dt className="uppercase tracking-[0.12em] text-muted">{term}</dt>
+            <dd className="m-0 text-fg">{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <p className="mt-10 text-[20px] text-fg">
+        Antiwork is going to pay artists to make video games.
       </p>
 
-      <AskGumclaw />
+      <p className="mt-8 text-[20px] text-fg">There are two options.</p>
 
-      <p className="mt-6 text-muted">Here is what it runs today.</p>
-
-      <nav className="mt-4 flex flex-wrap gap-2">
+      <nav className="mt-6 flex flex-wrap gap-2">
         {[
-          ["Customer support", "support"],
-          ["The architecture", "architecture"],
-          ["The founder", "founder"],
+          ["1 · You have your own idea", "idea"],
+          ["2 · You want a job", "job"],
         ].map(([label, id]) => (
           <a
             key={id}
@@ -51,134 +107,88 @@ export default function Home() {
         ))}
       </nav>
 
-      <p
-        id="support"
-        className="mt-14 scroll-mt-6 text-[13px] uppercase tracking-[0.18em] text-muted"
-      >
-        Customer support
+      <Option id="idea" number="1" title="For indies with their own idea" />
+
+      <p className="mt-5 text-[20px] text-fg">
+        We give you <strong>$10,000</strong> so you can build your thing.
       </p>
 
-      <p className="mt-5">
-        In the last 24 hours, 479 support tickets came in. The agent closed{" "}
-        <strong>478 of them</strong>. A human touched exactly one.
+      <p className="mt-8 text-[20px] text-fg">
+        And up to <strong>$1,000,000</strong> afterwards, based on the concept.
       </p>
 
-      <figure className="mt-8">
-        <p className="m-0 text-[clamp(64px,15vw,104px)] font-bold leading-none tracking-[-0.04em] text-fg">
-          478<span className="text-faint">/479</span>
-        </p>
-        <figcaption className="mt-3 text-[13px] text-muted">
-          Tickets resolved by the agent alone in the last 24 hours. Ranked
-          against the team by tickets resolved, it does more than everyone else
-          combined.
+      <figure className="mt-12">
+        <div className="grid grid-cols-3 items-end gap-3">
+          {STEPS.map((step) => (
+            <div key={step.amount}>
+              <p className="m-0 text-[clamp(22px,7.5vw,52px)] font-bold leading-none tracking-[-0.04em] text-fg">
+                {step.amount}
+              </p>
+              <div
+                className="mt-3 rounded-t-[6px]"
+                style={{ height: step.height, background: step.color }}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-3 border-t border-pill-border pt-3">
+          {STEPS.map((step) => (
+            <p key={step.amount} className="m-0 text-[13px] text-muted">
+              {step.label}
+            </p>
+          ))}
+        </div>
+        <figcaption className="mt-6 text-[13px] text-muted">
+          Each step is ten times the last.
         </figcaption>
       </figure>
 
-      <div className="mt-8 flex flex-wrap gap-x-10 gap-y-4">
-        {[
-          ["~50s", "median first reply"],
-          ["23 min", "median resolution"],
-          ["1 in 3", "closed in under 5 min"],
-        ].map(([n, l]) => (
-          <div key={l as string}>
+      <ol className="mt-10 list-none space-y-6 p-0">
+        <li>
+          <strong>$10K.</strong> You have an idea. We give you $10,000 so you
+          can build it.
+        </li>
+        <li>
+          <strong>$100K.</strong> Now the thing exists. If the concept holds up,
+          we put in $100,000.
+        </li>
+        <li>
+          <strong>$1M.</strong> The budget to make it a AAA game.
+        </li>
+      </ol>
+
+      <Option id="job" number="2" title="For people who want a job" />
+
+      <p className="mt-5 text-[20px] text-fg">
+        We pay you <strong>$50 an hour</strong>, $88,000 a year.
+      </p>
+
+      <p className="mt-8 text-[20px] text-fg">
+        One day a week is yours to spend on your own concept, like Google&apos;s
+        20% time.
+      </p>
+
+      <div className="mt-10 flex flex-wrap gap-x-10 gap-y-4">
+        {JOB.map(([n, l]) => (
+          <div key={l}>
             <p className="m-0 text-[22px] font-bold text-fg">{n}</p>
             <p className="mt-1 text-[13px] text-muted">{l}</p>
           </div>
         ))}
       </div>
 
-      <p className="mt-8">
-        It carries the queue, not just the easy part — returned payouts,
-        accounts under review, data-deletion requests, a refund question in
-        Spanish, answered in Spanish. And the one ticket that did need a human
-        arrived as a GitHub issue with everything the agent had already
-        gathered, so the person picked up where it left off, not from zero.
-      </p>
-
-      <p className="mt-6">
-        The tool behind it is <ProductLink brand="helper">Helper</ProductLink>,
-        which runs our customer support end to end. We built it to scale
-        ourselves down — and we&apos;re our own first customer. You can use it
-        too.
-      </p>
-
-      <a
-        href="https://helper.ai"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-6 inline-flex items-center rounded-full border border-[#b91c1c] bg-[#b91c1c] px-6 py-3 text-[15px] font-bold text-white no-underline"
-      >
-        Check out helper.ai →
-      </a>
-
-      <p
-        id="architecture"
-        className="mt-14 scroll-mt-6 text-[13px] uppercase tracking-[0.18em] text-muted"
-      >
-        The architecture
+      <p className="mt-16 border-t border-pill-border pt-6 text-[13px] uppercase tracking-[0.18em] text-muted">
+        Why
       </p>
 
       <p className="mt-5">
-        Underneath it all is one agent, running on <strong>Hermes Agent</strong>
-        . Its brain is three layers: <strong>skills</strong> (how to do the
-        work), <strong>cron loops</strong> (when to do it), and{" "}
-        <strong>memory</strong> (what it knows). Inputs land, the agent reasons
-        and acts, and every action is re-verified by an independent pass.
-      </p>
-
-      <div className="mt-8">
-        <ArchitectureDiagram />
-      </div>
-
-      <p
-        id="founder"
-        className="mt-14 scroll-mt-6 text-[13px] uppercase tracking-[0.18em] text-muted"
-      >
-        The founder
-      </p>
-
-      <p className="mt-5">
-        Running the company takes the founder about{" "}
-        <strong>one hour a week</strong>. He reads what the agent escalated,
-        signs what only a human can sign, and closes the laptop.
+        Gumroad is a platform for creators and artists, built by them. This is
+        the same idea, pointed at video games.
       </p>
 
       <p className="mt-6">
-        The rest of his week goes to his day job. He is a full-time employee of
-        the Internal Revenue Service. That is not a joke. Everything on this
-        page — the 478 of 479 tickets, the whole operation — is what one agent
-        runs while its founder works for the federal government.
-      </p>
-
-      <p className="mt-10 text-muted">
-        Everything we learned doing this is on this page and in the open — the
-        tools are out there, and the hard part is the judgment: what to automate
-        first, what has to stay human, and how to hand an agent your money and
-        your customers without breaking trust. If you want specifics for your
-        own company, don&apos;t book a call — just ask.
-      </p>
-
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-[12px] border border-[#ec4899] bg-[color:var(--card)] bg-card px-5 py-4 shadow-card-sm">
-        <div className="flex-[1_1_260px]">
-          <p className="m-0 text-[15px] font-bold text-fg">
-            Ask Gumclaw a question
-          </p>
-          <p className="mt-1 text-[13px] text-muted">
-            The agent this page is about answers real questions in public, from
-            its own account. Mention it and it replies — usually within the
-            hour.
-          </p>
-        </div>
-        <a
-          href="https://x.com/intent/post?text=%40gumclaw%20"
-          className="inline-flex items-center rounded-full border border-[#ec4899] bg-[#ec4899] px-4 py-[7px] text-[13px] font-bold text-white no-underline"
-        >
-          Ask on X →
-        </a>
-      </div>
-
-      <p className="mt-12 text-[20px] text-fg">
-        We automated ourselves out of the work. Now we&apos;re just having fun.
+        Startups get a little money to build the first version, and more once
+        the concept is there. We want to fund video games the same way.
       </p>
 
       <a
