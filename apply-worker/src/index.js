@@ -1,6 +1,6 @@
 // Apply flow for the antiwork.com memo.
 //
-//   GET  /start?option=idea|job   send the applicant to Gumroad to sign in
+//   GET  /start?option=idea|job|hourly|fulltime   send the applicant to Gumroad to sign in
 //   GET  /callback                Gumroad sends them back; check lifetime sales
 //   POST /submit                  file the submission as a GitHub issue
 //
@@ -16,8 +16,21 @@ const MAX_PITCH = 5000;
 const MAX_LINK = 500;
 
 export const OPTIONS = {
-  idea: { label: "option-1-own-idea", title: "I have my own idea" },
-  job: { label: "option-2-job", title: "I want a job" },
+  idea: {
+    label: "option-1-own-idea",
+    title: "I have my own idea",
+    detail: "$10K to build it, up to $1M afterwards",
+  },
+  hourly: {
+    label: "option-2-job-hourly",
+    title: "I want hourly freelance work",
+    detail: "$50 an hour",
+  },
+  fulltime: {
+    label: "option-2-job-full-time",
+    title: "I want a full-time job",
+    detail: "$88K a year, with your 20% time",
+  },
 };
 
 const encoder = new TextEncoder();
@@ -175,7 +188,10 @@ function redirectUri(request) {
 
 async function start(request, env) {
   const option = new URL(request.url).searchParams.get("option");
-  const chosen = Object.hasOwn(OPTIONS, option) ? option : "idea";
+  // The memo's job button sends "job": the form then asks which of the two job
+  // paths they want, with neither picked for them.
+  const chosen =
+    Object.hasOwn(OPTIONS, option) || option === "job" ? option : "idea";
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(16)));
   const state = await sign(
     { nonce, option: chosen, exp: Math.floor(Date.now() / 1000) + 600 },
@@ -289,7 +305,7 @@ async function callback(request, env) {
   const choices = Object.entries(OPTIONS)
     .map(
       ([key, option]) =>
-        `<label><input type="radio" name="option" value="${key}"${key === payload.option ? " checked" : ""} required>${escapeHtml(option.title)}</label>`
+        `<label><input type="radio" name="option" value="${key}"${key === payload.option ? " checked" : ""} required>${escapeHtml(option.title)} <span class="muted">· ${escapeHtml(option.detail)}</span></label>`
     )
     .join("");
 

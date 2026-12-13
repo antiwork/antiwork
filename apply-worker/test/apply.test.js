@@ -48,7 +48,7 @@ function fake({ net = 2500000, gross = 2600000, issueStatus = 201 } = {}) {
   return calls;
 }
 
-async function signIn(option = "job") {
+async function signIn(option = "fulltime") {
   const started = await worker.fetch(
     new Request(`${ORIGIN}/start?option=${option}`),
     env
@@ -80,7 +80,7 @@ function post(fields) {
 }
 
 test("start sends the applicant to Gumroad with a signed state", async () => {
-  const { started, location, state, cookie } = await signIn("job");
+  const { started, location, state, cookie } = await signIn("fulltime");
   assert.equal(started.status, 302);
   assert.equal(
     location.origin + location.pathname,
@@ -90,7 +90,7 @@ test("start sends the applicant to Gumroad with a signed state", async () => {
   assert.equal(location.searchParams.get("scope"), "view_sales");
   assert.equal(location.searchParams.get("redirect_uri"), `${ORIGIN}/callback`);
   assert.equal(cookie, `apply_state=${state}`);
-  assert.equal((await verify(state, env.SESSION_SECRET)).option, "job");
+  assert.equal((await verify(state, env.SESSION_SECRET)).option, "fulltime");
 });
 
 test("an unknown option falls back to the idea path", async () => {
@@ -101,12 +101,21 @@ test("an unknown option falls back to the idea path", async () => {
 
 test("a seller over $10K gets the form, with the option they picked", async () => {
   const calls = fake({ net: 2500000 });
-  const { response } = await signIn("job");
+  const { response } = await signIn("fulltime");
   const html = await response.text();
   assert.equal(response.status, 200);
   assert.match(html, /You&#39;re in|You're in/);
   assert.match(html, /\$25,000/);
-  assert.match(html, /value="job" checked/);
+  assert.match(html, /value="fulltime" checked/);
+  assert.match(
+    html,
+    /I want hourly freelance work <span class="muted">· \$50 an hour</
+  );
+  assert.match(
+    html,
+    /I want a full-time job <span class="muted">· \$88K a year/
+  );
+  assert.match(html, /\$10K to build it, up to \$1M afterwards/);
   assert.ok(!html.includes("<b>"), "the seller's name is escaped");
   const token = calls.find((call) => call.url.endsWith("/oauth/token"));
   assert.equal(token.init.body.get("client_secret"), "client-secret");
@@ -117,6 +126,19 @@ test("a seller over $10K gets the form, with the option they picked", async () =
   const session = await verify(sessionFrom(html), env.SESSION_SECRET);
   assert.equal(session.uid, "u_123");
   assert.equal(session.net, 2500000);
+});
+
+test("the memo's job button leaves the two job paths for the applicant to pick", async () => {
+  fake();
+  const { response } = await signIn("job");
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.ok(!html.includes(" checked"), "no option is picked for them");
+  const session = sessionFrom(html);
+  assert.equal(
+    (await post({ session, option: "job", pitch: "hi" })).status,
+    400
+  );
 });
 
 test("a seller at or under $10K is told not yet, and gets no form", async () => {
@@ -239,7 +261,7 @@ test("if GitHub refuses the issue, the applicant is told it didn't send", async 
   fake({ issueStatus: 403 });
   const { response } = await signIn();
   const session = sessionFrom(await response.text());
-  const sent = await post({ session, option: "job", pitch: "hi" });
+  const sent = await post({ session, option: "hourly", pitch: "hi" });
   assert.equal(sent.status, 502);
   assert.match(await sent.text(), /not saved/);
 });
@@ -251,11 +273,11 @@ test("quote keeps every line inside the block quote", () => {
 test("issueFor works without a name, email or link", () => {
   const issue = issueFor(
     { uid: "u_9", name: "", email: "", url: "", net: 1500000, gross: 1500000 },
-    "job",
+    "hourly",
     "pitch",
     ""
   );
-  assert.match(issue.title, /^u_9 · \$15,000 · I want a job$/);
+  assert.match(issue.title, /^u_9 · \$15,000 · I want hourly freelance work$/);
   assert.match(issue.body, /not shared/);
   assert.ok(!issue.body.includes("**Link:**"));
 });
