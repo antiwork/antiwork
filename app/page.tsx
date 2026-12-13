@@ -5,7 +5,7 @@ import { Memo } from "@/app/components/Memo";
 export const metadata: Metadata = {
   title: "Antiwork — $10K for artists with ideas.",
   description:
-    "Startup funding, applied to video games. $10,000 for artists with ideas to build their thing, and up to $1,000,000 afterwards. Or a job at $50 an hour with one day a week for your own concept.",
+    "Startup funding, applied to video games. $10,000 for artists with ideas to build their thing, and up to $1,000,000 afterwards. Or a job at $50 an hour with one day a week for your own concept. For creators who have made over $10,000 on Gumroad.",
 };
 
 const HEADER = [
