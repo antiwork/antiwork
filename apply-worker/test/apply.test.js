@@ -93,6 +93,15 @@ test("start sends the applicant to Gumroad with a signed state", async () => {
   assert.equal((await verify(state, env.SESSION_SECRET)).option, "fulltime");
 });
 
+test("HEAD on /start redirects to Gumroad like GET", async () => {
+  const response = await worker.fetch(
+    new Request(`${ORIGIN}/start?option=idea`, { method: "HEAD" }),
+    env
+  );
+  assert.equal(response.status, 302);
+  assert.match(response.headers.get("location"), /^https:\/\/gumroad\.com\/oauth\/authorize\?/);
+});
+
 test("an unknown option falls back to the idea path", async () => {
   fake();
   const { state } = await signIn("nonsense");
