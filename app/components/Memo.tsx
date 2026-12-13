@@ -6,6 +6,9 @@ type Path = "idea" | "job";
 
 const PINK = "#ec4899";
 
+// The Worker in apply-worker/: Gumroad sign-in, the $10K check and the form.
+const APPLY_URL = "https://apply.antiwork.com";
+
 const STAGES = [
   {
     amount: "$10K",
@@ -156,6 +159,24 @@ function OptionHeading({
     >
       <span style={{ color: PINK }}>Option {number}</span> · {title}
     </p>
+  );
+}
+
+function ApplyButton({ option }: { option: Path }) {
+  return (
+    <div className="mt-10">
+      <a
+        href={`${APPLY_URL}/start?option=${option}`}
+        className="inline-flex items-center rounded-full border px-6 py-3 text-[15px] font-bold text-white no-underline"
+        style={{ borderColor: PINK, background: PINK }}
+      >
+        Apply with Gumroad →
+      </a>
+      <p className="mt-3 text-[13px] text-muted">
+        You sign in with Gumroad so we can check your lifetime earnings are over
+        $10,000. Then you tell us what you want to make.
+      </p>
+    </div>
   );
 }
 
@@ -323,6 +344,8 @@ export function Memo() {
             </li>
           ))}
         </ol>
+
+        <ApplyButton option="idea" />
       </section>
 
       <section
@@ -377,6 +400,8 @@ export function Memo() {
             </div>
           ))}
         </div>
+
+        <ApplyButton option="job" />
       </section>
     </>
   );
