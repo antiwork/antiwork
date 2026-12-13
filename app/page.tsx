@@ -92,7 +92,7 @@ export default function Home() {
           ))}
         </div>
         <figcaption className="mt-6 text-[13px] text-muted">
-          $10K → $100K → $1M. Each step is ten times the last.
+          Each step is ten times the last.
         </figcaption>
       </figure>
 
@@ -106,8 +106,8 @@ export default function Home() {
           can build it.
         </li>
         <li>
-          <strong>$100K.</strong> Now the thing exists. If the concept is there,
-          we put in more.
+          <strong>$100K.</strong> Now the thing exists. If the concept holds up,
+          we put in $100,000.
         </li>
         <li>
           <strong>$1M.</strong> The budget to make it AAA.
