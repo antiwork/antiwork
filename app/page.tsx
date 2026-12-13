@@ -4,7 +4,7 @@ import { Font } from "@/app/components/Font";
 export const metadata: Metadata = {
   title: "Antiwork — $10K for artists with ideas.",
   description:
-    "Antiwork is giving $10,000 to artists with ideas so they can build their thing, and up to $1,000,000 afterwards based on the concept.",
+    "Startup funding, applied to video games. Antiwork is giving $10,000 to artists with ideas so they can build their thing, and up to $1,000,000 afterwards based on the concept.",
 };
 
 const HEADER = [
@@ -29,7 +29,7 @@ const STEPS = [
   },
   {
     amount: "$1M",
-    label: "Make it AAA.",
+    label: "Make it a AAA game.",
     height: 148,
     color: "#ec4899",
   },
@@ -110,22 +110,45 @@ export default function Home() {
           we put in $100,000.
         </li>
         <li>
-          <strong>$1M.</strong> The budget to make it AAA.
+          <strong>$1M.</strong> The budget to make it a AAA game.
         </li>
       </ol>
+
+      <p className="mt-14 text-[13px] uppercase tracking-[0.18em] text-muted">
+        Or get paid while you build
+      </p>
+
+      <p className="mt-5">
+        Alternatively, we pay you <strong>$50 an hour</strong>, which is $88,000
+        a year, and you spend one day a week on your own concept. Like
+        Google&apos;s 20% time.
+      </p>
+
+      <div className="mt-8 flex flex-wrap gap-x-10 gap-y-4">
+        {[
+          ["$50/hr", "what we pay"],
+          ["$88K", "a year"],
+          ["1 day a week", "on your own concept"],
+        ].map(([n, l]) => (
+          <div key={l}>
+            <p className="m-0 text-[22px] font-bold text-fg">{n}</p>
+            <p className="mt-1 text-[13px] text-muted">{l}</p>
+          </div>
+        ))}
+      </div>
 
       <p className="mt-14 text-[13px] uppercase tracking-[0.18em] text-muted">
         Why
       </p>
 
       <p className="mt-5">
-        Running Antiwork now takes the founder about an hour a week.
+        Gumroad is a platform for creators and artists, built by creators and
+        artists. This is the same idea, pointed at video games.
       </p>
 
       <p className="mt-6">
-        The same tools changed what one person can make. The kind of thing that
-        used to need a studio can now start with one artist and an idea. The
-        idea is the hard part, so that is what we want to fund.
+        Startups get a little money to build the first version, and more once
+        the concept is there. We want to fund video games the same way.
       </p>
 
       <p className="mt-12 text-[20px] text-fg">
