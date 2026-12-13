@@ -92,7 +92,7 @@ export default function Home() {
           ))}
         </div>
         <figcaption className="mt-6 text-[13px] text-muted">
-          10 → 100 → 1M. Each step is ten times the last.
+          $10K → $100K → $1M. Each step is ten times the last.
         </figcaption>
       </figure>
 
@@ -133,8 +133,9 @@ export default function Home() {
         <div className="flex-[1_1_260px]">
           <p className="m-0 text-[15px] font-bold text-fg">Have an idea?</p>
           <p className="mt-1 text-[13px] text-muted">
-            Tell us what you want to build. Mention Gumclaw, the agent that runs
-            Antiwork, and it replies — usually within the hour.
+            Post your idea on X and tag @gumclaw. That&apos;s your pitch.
+            Gumclaw, the agent that runs Antiwork, usually replies within the
+            hour.
           </p>
         </div>
         <a
