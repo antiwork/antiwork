@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import worker, { issueFor, quote, sign, verify } from "../src/index.js";
+import worker, {
+  issueFor,
+  progress,
+  quote,
+  sign,
+  verify,
+} from "../src/index.js";
 
 const env = {
   SITE_URL: "https://antiwork.com",
@@ -118,11 +124,11 @@ test("a seller over $10K gets the form, with the option they picked", async () =
   assert.match(html, /value="fulltime" checked/);
   assert.match(
     html,
-    /I want hourly work <span class="muted">· \$50 an hour, up to 35 hours a week</
+    /I want hourly work at Antiwork Studios <span class="muted">· \$50 an hour, up to 35 hours a week</
   );
   assert.match(
     html,
-    /I want a full-time job <span class="muted">· \$88K a year, remote, 35 hours a week, 20% time on your own game</
+    /I want a full-time job at Antiwork Studios <span class="muted">· \$88K a year, remote, 35 hours a week, 20% time on your own game</
   );
   assert.match(html, /\$10K to build it, up to \$1M afterwards/);
   assert.ok(!html.includes("<b>"), "the seller's name is escaped");
@@ -155,9 +161,30 @@ test("a seller at or under $10K is told not yet, and gets no form", async () => 
     fake({ net });
     const { response } = await signIn();
     const html = await response.text();
-    assert.match(html, /Not yet/);
+    assert.match(html, /class="bar"/);
+    assert.match(html, /to go\. Come back/);
     assert.ok(!html.includes('name="session"'), `no form at ${net}`);
   }
+});
+
+test("the not-yet page shows how far along the seller is", async () => {
+  const cases = [
+    [0, 0, /Everyone starts at \$0/, /\$10,000 to go/],
+    [120000, 12, /You&#39;ve started/, /\$8,800 to go/],
+    [312000, 31, /31% of the way\. Keep going/, /\$6,880 to go/],
+    [650000, 65, /65% of the way\. Past halfway/, /\$3,500 to go/],
+    [950000, 95, /Almost there/, /\$500 to go/],
+    [1000000, 100, /Almost there/, /\$1 to go/],
+  ];
+  for (const [net, percent, headline, togo] of cases) {
+    fake({ net });
+    const { response } = await signIn();
+    const html = await response.text();
+    assert.match(html, headline);
+    assert.match(html, togo);
+    assert.ok(html.includes(`style="width:${percent}%"`), `bar at ${net}`);
+  }
+  assert.deepEqual(progress(-500, 1000000).percent, 0);
 });
 
 test("the callback refuses a state that isn't in the cookie", async () => {
@@ -215,7 +242,7 @@ test("submit files one labelled issue with the Gumroad context", async () => {
   );
   assert.equal(call.init.headers.authorization, "Bearer github-token");
   const issue = JSON.parse(call.init.body);
-  assert.deepEqual(issue.labels, ["option-1-own-idea"]);
+  assert.deepEqual(issue.labels, ["fund-own-idea"]);
   assert.match(issue.title, /\$25,000/);
   assert.match(issue.body, /https:\/\/ada\.gumroad\.com/);
   assert.match(issue.body, /u_123/);
@@ -286,7 +313,7 @@ test("issueFor works without a name, email or link", () => {
     "pitch",
     ""
   );
-  assert.match(issue.title, /^u_9 · \$15,000 · I want hourly work$/);
+  assert.match(issue.title, /^u_9 · \$15,000 · I want hourly work at Antiwork Studios$/);
   assert.match(issue.body, /not shared/);
   assert.ok(!issue.body.includes("**Link:**"));
 });
