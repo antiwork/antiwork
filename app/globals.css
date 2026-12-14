@@ -73,7 +73,7 @@ body {
 }
 
 /* ----------------------------------------------------------------------------
-   Homepage memo: the flow chart's moving dashes and the "work → play" title.
+   Homepage memo: the flow chart's moving dashes.
 ---------------------------------------------------------------------------- */
 .memo-dash {
   animation: memo-dash 0.6s linear infinite;
@@ -85,45 +85,8 @@ body {
   }
 }
 
-.memo-work {
-  position: relative;
-  color: var(--muted);
-}
-
-.memo-work::after {
-  content: "";
-  position: absolute;
-  left: -2%;
-  top: 54%;
-  width: 104%;
-  height: 0.08em;
-  background: #ec4899;
-  transform-origin: left center;
-  animation: memo-strike 0.5s ease-out 0.4s both;
-}
-
-@keyframes memo-strike {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-.memo-play {
-  display: inline-block;
-  color: #ec4899;
-  animation: memo-bounce 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 0.9s both;
-}
-
-@keyframes memo-bounce {
-  from {
-    transform: translateY(-0.35em) rotate(-6deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .memo-dash,
-  .memo-work::after,
-  .memo-play {
+  .memo-dash {
     animation: none;
   }
 }
