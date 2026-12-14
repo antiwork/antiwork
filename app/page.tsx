@@ -41,11 +41,6 @@ export default function Home() {
         ))}
       </dl>
 
-      <h1 className="mt-10 text-[clamp(40px,11vw,68px)] font-bold leading-[1.05] tracking-[-0.04em] text-fg">
-        Make <span className="memo-work">work</span>{" "}
-        <span className="memo-play">play.</span>
-      </h1>
-
       <Memo />
 
       <p className="mt-16 border-t border-pill-border pt-6 text-[13px] uppercase tracking-[0.18em] text-muted">
