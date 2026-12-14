@@ -52,7 +52,6 @@ function ApplyButton({ option }: { option: Path }) {
 
 export function Memo() {
   const [stage, setStage] = useState(0);
-  const [day, setDay] = useState(4);
 
   const filled = STAGES[stage].squares;
 
@@ -122,20 +121,16 @@ export function Memo() {
         </p>
 
         <p className="mt-4 text-[20px] text-fg">
-          Full time, one day a week is for your own game. We want you to use it.
-          Pick your day.
+          Full time, Wednesday is for your own game. We want you to use it.
         </p>
 
         <div className="mt-8 grid grid-cols-5 gap-2">
-          {DAYS.map((d, i) => {
-            const yours = i === day;
+          {DAYS.map((d) => {
+            const yours = d === "Wed";
             return (
-              <button
+              <div
                 key={d}
-                type="button"
-                onClick={() => setDay(i)}
-                aria-pressed={yours}
-                className="cursor-pointer rounded-[10px] border px-1 py-3 text-center transition-colors duration-300"
+                className="rounded-[10px] border px-1 py-3 text-center"
                 style={{
                   borderColor: yours ? PINK : "var(--pill-border)",
                   background: yours ? PINK : "var(--card)",
@@ -149,7 +144,7 @@ export function Memo() {
                 >
                   {yours ? "yours" : "the job"}
                 </span>
-              </button>
+              </div>
             );
           })}
         </div>
