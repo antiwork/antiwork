@@ -71,22 +71,3 @@ body {
     --chart-5: 340 75% 55%;
   }
 }
-
-/* ----------------------------------------------------------------------------
-   Homepage memo: the flow chart's moving dashes.
----------------------------------------------------------------------------- */
-.memo-dash {
-  animation: memo-dash 0.6s linear infinite;
-}
-
-@keyframes memo-dash {
-  to {
-    stroke-dashoffset: -8;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .memo-dash {
-    animation: none;
-  }
-}

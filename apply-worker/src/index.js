@@ -16,20 +16,20 @@ const MAX_PITCH = 5000;
 const MAX_LINK = 500;
 
 export const OPTIONS = {
-  idea: {
-    label: "option-1-own-idea",
-    title: "I have my own idea",
-    detail: "$10K to build it, up to $1M afterwards",
+  fulltime: {
+    label: "studio-full-time",
+    title: "I want a full-time job at Antiwork Studios",
+    detail: "$88K a year, remote, 35 hours a week, 20% time on your own game",
   },
   hourly: {
-    label: "option-2-job-hourly",
-    title: "I want hourly work",
+    label: "studio-hourly",
+    title: "I want hourly work at Antiwork Studios",
     detail: "$50 an hour, up to 35 hours a week",
   },
-  fulltime: {
-    label: "option-2-job-full-time",
-    title: "I want a full-time job",
-    detail: "$88K a year, remote, 35 hours a week, 20% time on your own game",
+  idea: {
+    label: "fund-own-idea",
+    title: "I have my own idea",
+    detail: "$10K to build it, up to $1M afterwards",
   },
 };
 
@@ -105,6 +105,17 @@ export function dollars(cents) {
   return `$${Math.floor(cents / 100).toLocaleString("en-US")}`;
 }
 
+// How far a seller under the bar has come, and a line to send them back with.
+export function progress(net, minimum) {
+  const percent = Math.max(0, Math.min(100, Math.floor((net / minimum) * 100)));
+  let headline = "Almost there.";
+  if (net <= 0) headline = "Everyone starts at $0. Make your first sale.";
+  else if (percent < 25) headline = "You've started. Keep selling.";
+  else if (percent < 50) headline = `${percent}% of the way. Keep going.`;
+  else if (percent < 90) headline = `${percent}% of the way. Past halfway.`;
+  return { percent, headline };
+}
+
 // Applicant text goes into a GitHub issue. Quote it, and break "@" and "#" so
 // it can't mention people or link issues.
 export function quote(text) {
@@ -145,6 +156,8 @@ textarea:focus, input:focus { outline:2px solid var(--pink); outline-offset:1px;
 button, .button { display:inline-block; margin-top:28px; padding:10px 22px; font:inherit; font-size:15px; font-weight:700; color:#fff; background:var(--pink); border:1px solid var(--pink); border-radius:999px; cursor:pointer; text-decoration:none; }
 .card { margin-top:28px; padding:14px 18px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
 .card strong { font-size:22px; }
+.bar { margin-top:14px; height:12px; border-radius:999px; background:var(--line); overflow:hidden; }
+.bar div { height:100%; min-width:4px; border-radius:999px; background:var(--pink); }
 </style>
 </head>
 <body><main>
@@ -279,12 +292,13 @@ async function callback(request, env) {
 
   const minimum = Number(env.MIN_CENTS);
   if (net <= minimum) {
+    const { percent, headline } = progress(net, minimum);
     return page(
       "Not yet",
-      `<h1>Not yet.</h1>
-<p>To apply, you must have made over ${dollars(minimum)} in lifetime earnings on Gumroad.</p>
-<div class="card"><strong>${dollars(net)}</strong><br><span class="muted">your lifetime Gumroad sales, after refunds</span></div>
-<p>Come back when you're past ${dollars(minimum)}.</p>
+      `<h1>${escapeHtml(headline)}</h1>
+<div class="card"><strong>${dollars(net)}</strong> <span class="muted">of ${dollars(minimum)} in lifetime Gumroad sales, after refunds</span>
+<div class="bar" role="img" aria-label="${percent}% of the way to ${dollars(minimum)}"><div style="width:${percent}%"></div></div></div>
+<p>${escapeHtml(dollars(Math.max(1, Math.ceil((minimum - net) / 100)) * 100))} to go. Come back when you're past ${dollars(minimum)}.</p>
 <a class="button" href="${escapeHtml(env.SITE_URL)}">Back to the memo</a>`
     );
   }

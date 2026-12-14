@@ -3,16 +3,16 @@ import { Font } from "@/app/components/Font";
 import { Memo } from "@/app/components/Memo";
 
 export const metadata: Metadata = {
-  title: "Antiwork — $10K for artists with ideas.",
+  title: "Antiwork — Hiring artists. Funding indies.",
   description:
-    "We pay artists to make video games. $10K for your own idea, up to $1M after. Or a job: $88K a year, remote, 35 hours a week, with 20% time on your own game.",
+    "Antiwork Studios is working on a game and hiring artists: $88K a year, remote, with 20% time on your own game. And a fund for indies: $10K for your own idea, up to $1M after.",
 };
 
 const HEADER = [
   ["To", "Artists with ideas"],
   ["From", "Antiwork"],
   ["Date", "December 13, 2026"],
-  ["Re", "Money for your idea, or a job"],
+  ["Re", "A job, or money for your idea"],
 ];
 
 export default function Home() {
