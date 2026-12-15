@@ -293,6 +293,7 @@ export function usageReader(provider) {
     cache_read: 0,
     cache_write: 0,
     cache_write_1h: 0,
+    audio: 0,
   };
   let found = false;
   const take = (data) => {
@@ -318,8 +319,19 @@ export function usageReader(provider) {
       if (!u) return;
       found = true;
       const cached = u.cachedContentTokenCount || 0;
+      // Audio in the prompt costs more than text on some models; the part of
+      // it that was not read from the cache is counted on its own.
+      const audio = (details) =>
+        (Array.isArray(details) ? details : [])
+          .filter((d) => d && d.modality === "AUDIO")
+          .reduce((sum, d) => sum + (d.tokenCount || 0), 0);
+      const prompt = u.promptTokenCount || 0;
       usage.cache_read = cached;
-      usage.input = Math.max(0, (u.promptTokenCount || 0) - cached);
+      usage.audio = Math.min(
+        Math.max(0, audio(u.promptTokensDetails) - audio(u.cacheTokensDetails)),
+        Math.max(0, prompt - cached)
+      );
+      usage.input = Math.max(0, prompt - cached - usage.audio);
       usage.output =
         (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
     } else {
@@ -332,8 +344,14 @@ export function usageReader(provider) {
         (u.prompt_tokens_details && u.prompt_tokens_details.cached_tokens) ??
         (u.input_tokens_details && u.input_tokens_details.cached_tokens) ??
         0;
-      // OpenAI counts the cache reads and the cache writes inside the input.
-      const written = u.cache_write_tokens ?? 0;
+      // OpenAI counts the cache reads and the cache writes inside the input,
+      // and gives the writes in the details of the input.
+      const written =
+        u.cache_write_tokens ??
+        (u.input_tokens_details && u.input_tokens_details.cache_write_tokens) ??
+        (u.prompt_tokens_details &&
+          u.prompt_tokens_details.cache_write_tokens) ??
+        0;
       usage.cache_read = cached;
       usage.cache_write = written;
       usage.input = Math.max(0, prompt - cached - written);
@@ -413,20 +431,27 @@ export function costOf(provider, model, usage, at = Date.now(), times = 1) {
     price = { ...price, ...price.over };
   }
   const write = price.cache_write ?? price.input;
+  // `cache_write_1h` is the part of the writes that is kept longer: an hour
+  // at Anthropic, twelve hours at OpenAI (longWrites).
   const hour = Math.min(usage.cache_write_1h || 0, usage.cache_write);
+  const long = price.cache_write_1h ?? price.cache_write_12h ?? write;
+  const audio = usage.audio || 0;
   const micro =
     usage.input * price.input +
+    audio * (price.audio ?? price.input) +
     usage.output * price.output +
     usage.cache_read * (price.cache_read ?? price.input) +
     (usage.cache_write - hour) * write +
-    hour * (price.cache_write_1h ?? write);
+    hour * long;
   return { micro: Math.ceil(micro * times), listed: price.listed };
 }
 
 // A faster tier costs more: Anthropic's fast mode and OpenAI's priority tier
-// are twice the price, and Anthropic's US-only inference is 1.1 times it. A
-// cheaper tier (batch, flex) is charged at the standard price.
-export function tierOf(provider, body) {
+// are twice the price, and Anthropic's US-only inference is 1.1 times it.
+// OpenAI's ultrafast tier is three times the price for GPT-6.2 Astra and Sol
+// until 2027-03-01 and six times it after, and six times for any other model.
+// A cheaper tier (batch, flex) is charged at the standard price.
+export function tierOf(provider, body, at = Date.now()) {
   let times = 1;
   if (provider === "anthropic") {
     if (body.speed === "fast") times *= 2;
@@ -438,7 +463,20 @@ export function tierOf(provider, body) {
   ) {
     times *= 2;
   }
+  if (provider === "openai" && body.service_tier === "ultrafast") {
+    const promo =
+      /^gpt-6\.2-(astra|sol)/i.test(String(body.model || "")) &&
+      at < Date.parse("2027-03-01T08:00:00Z");
+    times *= promo ? 3 : 6;
+  }
   return times;
+}
+
+// OpenAI does not say which cache writes were kept for twelve hours, so when
+// a request asks for "12h" anywhere, all of its writes are charged at that
+// price: more than they may have cost, never less.
+export function longWrites(provider, requestText) {
+  return provider === "openai" && /"ttl"\s*:\s*"12h"/.test(requestText);
 }
 
 // The first words that the person wrote in a request, for the overview.
@@ -518,6 +556,7 @@ async function record(env, db, entry, requestText, replyStream) {
   const { text, cut } = reply;
   const ok = entry.status >= 200 && entry.status < 300;
   const usage = ok ? reply.usage : null;
+  if (usage && entry.long) usage.cache_write_1h = usage.cache_write;
   let cost = { micro: 0, listed: true };
   if (ok && !entry.free) {
     cost = usage
@@ -689,6 +728,7 @@ export async function gateway(request, env, ctx) {
     stream,
     free: /count_?tokens$/i.test(path),
     times: tierOf(name, body),
+    long: longWrites(name, requestText),
     words: post ? firstWords(body) : "",
     status: 0,
   };
