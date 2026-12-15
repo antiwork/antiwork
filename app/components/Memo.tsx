@@ -182,8 +182,13 @@ export function Memo() {
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
-          If the concept works, up to <strong>$1,000,000</strong>. We get our
-          money back first. After that, we split sales 50/50.
+          If the concept works, up to <strong>$1,000,000</strong> in tokens, for
+          a team you recruit as creative partners.
+        </p>
+
+        <p className="mt-8 text-[20px] text-fg">
+          You&apos;re the GPs. We&apos;re the LP, and not a completely silent
+          one. We get our money back first. After that, we split sales 50/50.
         </p>
 
         <figure className="mt-10">
