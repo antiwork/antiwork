@@ -325,3 +325,22 @@ test("other paths are a 404 and the root goes to the memo", async () => {
   assert.equal(root.status, 302);
   assert.equal(root.headers.get("location"), "https://antiwork.com/");
 });
+
+test("with only the fund open, a job link lands on the fund and a job cannot be sent", async () => {
+  env.OPEN_OPTIONS = "idea";
+  try {
+    fake();
+    const { response, state } = await signIn("fulltime");
+    assert.equal((await verify(state, env.SESSION_SECRET)).option, "idea");
+    const html = await response.text();
+    assert.match(html, /<input type="hidden" name="option" value="idea">/);
+    assert.doesNotMatch(html, /Antiwork Studios|Which option/);
+    const session = html.match(/name="session" value="([^"]+)"/)[1];
+    assert.equal(
+      (await post({ session, option: "hourly", pitch: "hi" })).status,
+      400
+    );
+  } finally {
+    delete env.OPEN_OPTIONS;
+  }
+});
