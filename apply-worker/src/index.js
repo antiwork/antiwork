@@ -137,7 +137,7 @@ function page(title, body, status = 200) {
 <meta name="robots" content="noindex">
 <title>${escapeHtml(title)} — Antiwork</title>
 <style>
-:root { --bg:#fff; --fg:#111; --muted:#888; --line:#e5e5e5; --card:#fff; --pink:#ec4899; }
+:root { --bg:#fff; --fg:#111; --muted:#888; --line:#e5e5e5; --card:#fff; }
 @media (prefers-color-scheme: dark) { :root { --bg:#0e0e10; --fg:#f3f3f5; --muted:#9a9aa3; --line:#33333a; --card:#18181b; } }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.7 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; }
@@ -149,15 +149,15 @@ a { color:var(--fg); }
 label { display:block; margin-top:28px; font-size:13px; text-transform:uppercase; letter-spacing:0.12em; color:var(--muted); }
 textarea, input[type=url] { width:100%; margin-top:8px; padding:12px; font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:10px; }
 textarea { min-height:220px; resize:vertical; }
-textarea:focus, input:focus { outline:2px solid var(--pink); outline-offset:1px; }
+textarea:focus, input:focus { outline:2px solid var(--fg); outline-offset:1px; }
 .choice { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
 .choice label { margin:0; text-transform:none; letter-spacing:0; font-size:14px; color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:6px 14px; cursor:pointer; }
-.choice input { accent-color:var(--pink); margin-right:6px; }
-button, .button { display:inline-block; margin-top:28px; padding:10px 22px; font:inherit; font-size:15px; font-weight:700; color:#fff; background:var(--pink); border:1px solid var(--pink); border-radius:999px; cursor:pointer; text-decoration:none; }
+.choice input { accent-color:var(--fg); margin-right:6px; }
+button, .button { display:inline-block; margin-top:28px; padding:10px 22px; font:inherit; font-size:15px; font-weight:700; color:var(--bg); background:var(--fg); border:1px solid var(--fg); border-radius:999px; cursor:pointer; text-decoration:none; }
 .card { margin-top:28px; padding:14px 18px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
 .card strong { font-size:22px; }
 .bar { margin-top:14px; height:12px; border-radius:999px; background:var(--line); overflow:hidden; }
-.bar div { height:100%; min-width:4px; border-radius:999px; background:var(--pink); }
+.bar div { height:100%; min-width:4px; border-radius:999px; background:var(--fg); }
 </style>
 </head>
 <body><main>
