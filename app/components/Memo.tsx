@@ -1,7 +1,3 @@
-"use client";
-
-import { useState } from "react";
-
 type Path = "idea" | "job";
 
 // The one accent is the ink itself: black on white, white on black.
@@ -11,12 +7,23 @@ const PAPER = "var(--bg)";
 // The Worker in apply-worker/: Gumroad sign-in, the $10K check and the form.
 const APPLY_URL = "https://apply.antiwork.com";
 
-const STAGES = [
-  { amount: "$10K", squares: 1, label: "Build it." },
-  { amount: "$1M", squares: 100, label: "Make it big." },
-];
-
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+// The payback, with $1,000,000 put in: we get that back first, and the rest
+// is split 50/50. Amounts are in thousands of dollars.
+const PUT_IN = 1000;
+const PAYBACK = [1000, 2000, 5000, 10000].map((revenue) => {
+  const you = Math.max(0, revenue - PUT_IN) / 2;
+  return { revenue, you, us: revenue - you };
+});
+
+function short(thousands: number) {
+  return thousands >= 1000
+    ? `$${thousands / 1000}M`
+    : thousands > 0
+      ? `$${thousands}K`
+      : "$0";
+}
 
 // The studio's job and hourly work are hidden for now: the memo is the fund
 // alone. Turn this on, and add fulltime and hourly to OPEN_OPTIONS in
@@ -57,10 +64,6 @@ function ApplyButton({ option }: { option: Path }) {
 }
 
 export function Memo() {
-  const [stage, setStage] = useState(0);
-
-  const filled = STAGES[stage].squares;
-
   return (
     <>
       <p className="mt-10 text-[20px] text-fg">
@@ -200,59 +203,53 @@ export function Memo() {
         </p>
 
         <figure className="mt-10">
-          <div className="grid grid-cols-2 gap-3">
-            {STAGES.map((s, i) => (
-              <button
-                key={s.amount}
-                type="button"
-                onClick={() => setStage(i)}
-                aria-pressed={stage === i}
-                className="cursor-pointer border-0 border-b-[3px] border-solid bg-transparent p-0 pb-2 text-left transition-colors duration-300"
-                style={{
-                  borderBottomColor: stage === i ? INK : "var(--pill-border)",
-                }}
-              >
-                <span
-                  className="block text-[clamp(22px,7.5vw,52px)] font-bold leading-none tracking-[-0.04em] transition-colors duration-300"
-                  style={{ color: i <= stage ? "var(--fg)" : "var(--faint)" }}
-                >
-                  {s.amount}
-                </span>
-                <span className="mt-2 block text-[13px] leading-[1.4] text-muted">
-                  {s.label}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <div
-            className="mt-6 grid grid-cols-[repeat(20,minmax(0,1fr))] gap-[3px]"
-            role="img"
-            aria-label={`${filled} of 100 squares filled. Each square is $10,000.`}
-          >
-            {Array.from({ length: 100 }, (_, i) => (
-              <div
-                key={i}
-                className="aspect-square rounded-[3px] transition-colors duration-300"
-                style={{
-                  background: i < filled ? INK : "var(--card-border)",
-                  transitionDelay: `${i < filled ? i * 6 : 0}ms`,
-                }}
-              />
-            ))}
-          </div>
-
-          <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[13px] text-muted">
-            <span>One square is $10,000.</span>
-            <button
-              type="button"
-              onClick={() => setStage((stage + 1) % STAGES.length)}
-              className="cursor-pointer rounded-full border px-4 py-[7px] text-[13px] font-bold"
-              style={{ borderColor: INK, background: INK, color: PAPER }}
-            >
-              {stage === STAGES.length - 1 ? "Start over" : "100× it"}
-            </button>
+          <figcaption className="text-[13px] uppercase tracking-[0.12em] text-muted">
+            Say we put in $1M
           </figcaption>
+          <div className="mt-4 space-y-5">
+            {PAYBACK.map((row) => (
+              <div key={row.revenue}>
+                <div className="flex items-baseline justify-between gap-3 text-[14px]">
+                  <span className="text-fg">
+                    It makes <strong>{short(row.revenue)}</strong>
+                  </span>
+                  <span className="text-muted">
+                    You {short(row.you)} · Us {short(row.us)}
+                  </span>
+                </div>
+                <div
+                  className="mt-2 flex h-3 overflow-hidden rounded-full"
+                  style={{ background: "var(--card-border)" }}
+                  role="img"
+                  aria-label={`Of ${short(row.revenue)}, you get ${short(row.you)} and we get ${short(row.us)}.`}
+                >
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${(row.you / row.revenue) * 100}%`,
+                      background: INK,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 flex items-center gap-4 text-[13px] text-muted">
+            <span className="inline-flex items-center gap-2">
+              <span
+                className="inline-block h-3 w-3 rounded-full"
+                style={{ background: INK }}
+              />
+              You
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span
+                className="inline-block h-3 w-3 rounded-full"
+                style={{ background: "var(--card-border)" }}
+              />
+              Us
+            </span>
+          </p>
         </figure>
 
         <ApplyButton option="idea" />
