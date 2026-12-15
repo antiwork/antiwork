@@ -10,7 +10,9 @@ import {
   issueKey,
   keyFor,
   limitFor,
+  longWrites,
   priceOf,
+  tierOf,
   usageOf,
 } from "../src/gateway.js";
 
@@ -181,6 +183,108 @@ test("a call costs its tokens at the listed price, with tiers, dates and faster 
   );
 });
 
+test("the price pages of 2026-12-15: OpenAI cache lifetimes and ultrafast, Gemini audio and Gemini 4 cache writes", () => {
+  const usage = (input, rest = {}) => ({
+    input,
+    output: 0,
+    cache_read: 0,
+    cache_write: 0,
+    cache_write_1h: 0,
+    ...rest,
+  });
+  // OpenAI gives the cache writes in the details of the input.
+  const written = usageOf(
+    "openai",
+    JSON.stringify({
+      usage: {
+        input_tokens: 15000,
+        output_tokens: 1,
+        input_tokens_details: {
+          cached_tokens: 12000,
+          cache_write_tokens: 3000,
+        },
+      },
+    }),
+    false
+  );
+  assert.deepEqual(
+    [written.input, written.cache_read, written.cache_write],
+    [0, 12000, 3000]
+  );
+  // GPT-6.3 Astra writes at $10 for 30 minutes and $20 for 12 hours.
+  assert.equal(
+    costOf("openai", "gpt-6.3-astra", usage(0, { cache_write: 1000 })).micro,
+    10_000
+  );
+  assert.equal(
+    costOf(
+      "openai",
+      "gpt-6.3-astra",
+      usage(0, { cache_write: 1000, cache_write_1h: 1000 })
+    ).micro,
+    20_000
+  );
+  assert.equal(
+    longWrites("openai", '{"prompt_cache_options":{"ttl": "12h"}}'),
+    true
+  );
+  assert.equal(
+    longWrites("openai", '{"prompt_cache_options":{"ttl":"30m"}}'),
+    false
+  );
+  assert.equal(longWrites("anthropic", '{"ttl":"12h"}'), false);
+  // Ultrafast: 3 times for GPT-6.2 Astra and Sol until March 2027, then 6.
+  const dec = Date.parse("2026-12-15T00:00:00Z");
+  const mar = Date.parse("2027-03-02T00:00:00Z");
+  const fast = { model: "gpt-6.2-astra", service_tier: "ultrafast" };
+  assert.equal(tierOf("openai", fast, dec), 3);
+  assert.equal(tierOf("openai", fast, mar), 6);
+  assert.equal(
+    tierOf("openai", { model: "gpt-6-astra", service_tier: "ultrafast" }, dec),
+    6
+  );
+  assert.equal(tierOf("openai", { service_tier: "fast" }, dec), 2);
+  assert.equal(tierOf("openai", { service_tier: "flex" }, dec), 1);
+  // Gemini counts audio on its own, and it costs more on some models.
+  const heard = usageOf(
+    "google",
+    JSON.stringify({
+      usageMetadata: {
+        promptTokenCount: 1000,
+        cachedContentTokenCount: 100,
+        candidatesTokenCount: 0,
+        promptTokensDetails: [
+          { modality: "TEXT", tokenCount: 400 },
+          { modality: "AUDIO", tokenCount: 600 },
+        ],
+        cacheTokensDetails: [{ modality: "AUDIO", tokenCount: 100 }],
+      },
+    }),
+    false
+  );
+  assert.deepEqual(
+    [heard.input, heard.audio, heard.cache_read],
+    [400, 500, 100]
+  );
+  // Gemini 3 Flash Preview: text at $0.50, audio at $1.00.
+  assert.equal(
+    costOf("google", "gemini-3-flash-preview", usage(1000, { audio: 1000 }))
+      .micro,
+    1500
+  );
+  // A model with one price for all input charges audio at it.
+  assert.equal(
+    costOf("google", "gemini-3.8-flash", usage(0, { audio: 1000 }), dec).micro,
+    750
+  );
+  // Gemini 4 writes every uncached prompt token to the cache at 1.25 times
+  // the input price from 2027-01-12.
+  const carbon = (at) =>
+    costOf("google", "gemini-4-carbon", usage(1_000_000), at).micro;
+  assert.equal(carbon(Date.parse("2027-01-11T23:59:00Z")), 4_000_000);
+  assert.equal(carbon(Date.parse("2027-01-12T00:00:00Z")), 5_000_000);
+});
+
 test("the tokens of a reply are read in each provider's shape, streamed or not", () => {
   assert.deepEqual(
     usageOf(
@@ -202,6 +306,7 @@ test("the tokens of a reply are read in each provider's shape, streamed or not",
       cache_read: 30,
       cache_write: 40,
       cache_write_1h: 15,
+      audio: 0,
     }
   );
   const sse = [

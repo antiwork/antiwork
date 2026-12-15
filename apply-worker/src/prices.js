@@ -9,6 +9,12 @@
 // and `then` the price from a date on. A missing cache price is the input
 // price. DeepSeek is its peak price at every hour, which is twice its
 // off-peak price, so a call is never charged less than it cost.
+// Checked again against the text of all four pages on 2026-12-15 (antiwork/
+// gumroad-private#6013). `cache_write_12h` is OpenAI's twelve-hour cache write
+// (the default is 30 minutes). `audio` is Gemini's price for audio in the
+// prompt where it differs from text. Gemini 4 writes uncached prompt tokens to
+// the cache at 1.25 times the input price from 2027-01-12, unless a request
+// opts out, so `then` charges all of them so.
 // Update this file when a provider changes a price or adds a model: a model
 // that is not here is charged as the dearest one of its provider.
 export default {
@@ -197,12 +203,14 @@ export default {
       output: 40,
       cache_read: 0.4,
       cache_write: 10,
+      cache_write_12h: 20,
       over: {
         tokens: 272000,
         input: 16,
         output: 60,
         cache_read: 0.8,
         cache_write: 20,
+        cache_write_12h: 40,
       },
     },
     {
@@ -211,12 +219,14 @@ export default {
       output: 40,
       cache_read: 0.4,
       cache_write: 10,
+      cache_write_12h: 20,
       over: {
         tokens: 272000,
         input: 16,
         output: 60,
         cache_read: 0.8,
         cache_write: 20,
+        cache_write_12h: 40,
       },
     },
     {
@@ -225,12 +235,14 @@ export default {
       output: 50,
       cache_read: 1.0,
       cache_write: 12.5,
+      cache_write_12h: 25,
       over: {
         tokens: 272000,
         input: 20,
         output: 75,
         cache_read: 2.0,
         cache_write: 25,
+        cache_write_12h: 50,
       },
     },
     {
@@ -239,12 +251,14 @@ export default {
       output: 10,
       cache_read: 0.1,
       cache_write: 2.5,
+      cache_write_12h: 5,
       over: {
         tokens: 272000,
         input: 4,
         output: 15,
         cache_read: 0.2,
         cache_write: 5,
+        cache_write_12h: 10,
       },
     },
     {
@@ -253,12 +267,14 @@ export default {
       output: 10,
       cache_read: 0.1,
       cache_write: 2.5,
+      cache_write_12h: 5,
       over: {
         tokens: 272000,
         input: 4,
         output: 15,
         cache_read: 0.2,
         cache_write: 5,
+        cache_write_12h: 10,
       },
     },
     {
@@ -267,12 +283,14 @@ export default {
       output: 10,
       cache_read: 0.2,
       cache_write: 2.5,
+      cache_write_12h: 5,
       over: {
         tokens: 272000,
         input: 4,
         output: 15,
         cache_read: 0.4,
         cache_write: 5,
+        cache_write_12h: 10,
       },
     },
     {
@@ -281,12 +299,14 @@ export default {
       output: 5,
       cache_read: 0.05,
       cache_write: 1.25,
+      cache_write_12h: 2.5,
       over: {
         tokens: 272000,
         input: 2,
         output: 7.5,
         cache_read: 0.1,
         cache_write: 2.5,
+        cache_write_12h: 5,
       },
     },
     {
@@ -295,12 +315,14 @@ export default {
       output: 0.5,
       cache_read: 0.01,
       cache_write: 0.125,
+      cache_write_12h: 0.25,
       over: {
         tokens: 272000,
         input: 0.2,
         output: 0.75,
         cache_read: 0.02,
         cache_write: 0.25,
+        cache_write_12h: 0.5,
       },
     },
     {
@@ -309,12 +331,14 @@ export default {
       output: 30,
       cache_read: 0.5,
       cache_write: 6.25,
+      cache_write_12h: 12.5,
       over: {
         tokens: 272000,
         input: 10,
         output: 45,
         cache_read: 1.0,
         cache_write: 12.5,
+        cache_write_12h: 25,
       },
     },
     {
@@ -323,12 +347,14 @@ export default {
       output: 12,
       cache_read: 0.2,
       cache_write: 2.5,
+      cache_write_12h: 5,
       over: {
         tokens: 272000,
         input: 4,
         output: 18,
         cache_read: 0.4,
         cache_write: 5,
+        cache_write_12h: 10,
       },
     },
     {
@@ -337,12 +363,14 @@ export default {
       output: 1.2,
       cache_read: 0.02,
       cache_write: 0.25,
+      cache_write_12h: 0.5,
       over: {
         tokens: 272000,
         input: 0.4,
         output: 1.8,
         cache_read: 0.04,
         cache_write: 0.5,
+        cache_write_12h: 1,
       },
     },
     {
@@ -467,24 +495,28 @@ export default {
       input: 4,
       output: 20,
       cache_read: 0.2,
+      then: { from: "2027-01-12", input: 5 },
     },
     {
       model: "gemini-4-neon",
       input: 3,
       output: 15,
       cache_read: 0.15,
+      then: { from: "2027-01-12", input: 3.75 },
     },
     {
       model: "gemini-4-hydrogen",
       input: 1.5,
       output: 7.5,
       cache_read: 0.075,
+      then: { from: "2027-01-12", input: 1.875 },
     },
     {
       model: "gemini-4-argon",
       input: 4,
       output: 20,
       cache_read: 0.2,
+      then: { from: "2027-01-12", input: 5 },
     },
     {
       model: "gemini-3.8-flash",
@@ -533,18 +565,21 @@ export default {
       input: 0.25,
       output: 1.5,
       cache_read: 0.025,
+      audio: 0.5,
     },
     {
       model: "gemini-3-flash-preview",
       input: 0.5,
       output: 3,
       cache_read: 0.05,
+      audio: 1,
     },
     {
       model: "gemini-2.5-flash-lite",
       input: 0.1,
       output: 0.4,
       cache_read: 0.01,
+      audio: 0.3,
     },
   ],
   deepseek: [
