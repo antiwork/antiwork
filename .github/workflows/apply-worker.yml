@@ -43,6 +43,8 @@ jobs:
       GUMROAD_CLIENT_SECRET: ${{ secrets.GUMROAD_CLIENT_SECRET }}
       SESSION_SECRET: ${{ secrets.APPLY_SESSION_SECRET }}
       GITHUB_TOKEN: ${{ secrets.APPLY_GITHUB_TOKEN }}
+      # The Gumroad user IDs (comma list) that may open /admin. Optional.
+      ADMIN_GUMROAD_IDS: ${{ secrets.APPLY_ADMIN_GUMROAD_IDS }}
       # The key gateway: the provider keys that an artist's key spends on.
       # Each is optional, and a provider without one stays closed.
       ANTHROPIC_API_KEY: ${{ secrets.GATEWAY_ANTHROPIC_API_KEY }}
@@ -83,6 +85,7 @@ jobs:
             GUMROAD_CLIENT_SECRET: env.GUMROAD_CLIENT_SECRET,
             SESSION_SECRET: env.SESSION_SECRET,
             GITHUB_TOKEN: env.GITHUB_TOKEN,
+            ADMIN_GUMROAD_IDS: env.ADMIN_GUMROAD_IDS,
             ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
             OPENAI_API_KEY: env.OPENAI_API_KEY,
             GOOGLE_API_KEY: env.GOOGLE_API_KEY,

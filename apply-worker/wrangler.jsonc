@@ -15,9 +15,10 @@
     // The options that take applications now (keys of OPTIONS in src/index.js).
     // The studio's two, fulltime and hourly, are closed for now.
     "OPEN_OPTIONS": "idea",
-    // The Gumroad user IDs (comma list) that may open /admin, the overview of
-    // the keys. Empty: nobody.
-    "ADMIN_GUMROAD_IDS": "",
+    // ADMIN_GUMROAD_IDS, the Gumroad user IDs (comma list) that may open
+    // /admin, is a Worker secret from the repository secret
+    // APPLY_ADMIN_GUMROAD_IDS, so the IDs stay out of this public repo.
+    // Unset: nobody.
   },
   // The key gateway's store (src/gateway.js): the keys and calls in D1, each
   // call in full in R2. `wrangler deploy` creates both by name when they do not
