@@ -3,16 +3,16 @@ import { Font } from "@/app/components/Font";
 import { Memo } from "@/app/components/Memo";
 
 export const metadata: Metadata = {
-  title: "Antiwork — Hiring artists. Funding indies.",
+  title: "Antiwork — We pay artists to make video games.",
   description:
-    "Antiwork Studios is working on a game and hiring artists: $88K a year, remote, with 20% time on your own game. And a fund for indies: $10K for your own idea, up to $1M after.",
+    "$10,000 to build your thing. Then up to $1,000,000, based on the concept. For artists with over $10,000 in lifetime Gumroad earnings.",
 };
 
 const HEADER = [
   ["To", "Artists with ideas"],
   ["From", "Antiwork"],
   ["Date", "December 13, 2026"],
-  ["Re", "A job, or money for your idea"],
+  ["Re", "Money for your idea"],
 ];
 
 export default function Home() {
@@ -28,11 +28,7 @@ export default function Home() {
         </span>
       </div>
 
-      <p className="mt-10 text-[13px] uppercase tracking-[0.18em] text-muted">
-        Memo
-      </p>
-
-      <dl className="mt-4 grid grid-cols-[64px_1fr] gap-y-1 border-y border-pill-border py-4 text-[14px]">
+      <dl className="mt-10 grid grid-cols-[64px_1fr] gap-y-1 border-y border-pill-border py-4 text-[14px]">
         {HEADER.map(([term, value]) => (
           <div key={term} className="contents">
             <dt className="uppercase tracking-[0.12em] text-muted">{term}</dt>

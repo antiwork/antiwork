@@ -181,7 +181,7 @@ function problem(title, message, env, status = 400) {
   return page(
     title,
     `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>
-<a class="button" href="${escapeHtml(env.SITE_URL)}">Back to the memo</a>`,
+<a class="button" href="${escapeHtml(env.SITE_URL)}">Back to antiwork.com</a>`,
     status
   );
 }
@@ -195,6 +195,17 @@ function cookie(request, name) {
   return null;
 }
 
+// The options that take applications now: OPEN_OPTIONS is a comma list of the
+// keys of OPTIONS, and all of them are open without it. The memo shows only the
+// open ones.
+export function openOptions(env) {
+  const named = String(env.OPEN_OPTIONS || "")
+    .split(",")
+    .map((key) => key.trim())
+    .filter((key) => Object.hasOwn(OPTIONS, key));
+  return named.length ? named : Object.keys(OPTIONS);
+}
+
 function redirectUri(request) {
   return `${new URL(request.url).origin}/callback`;
 }
@@ -203,8 +214,14 @@ async function start(request, env) {
   const option = new URL(request.url).searchParams.get("option");
   // The memo's job button sends "job": the form then asks which of the two job
   // paths they want, with neither picked for them.
+  const open = openOptions(env);
+  const jobs = open.includes("fulltime") && open.includes("hourly");
   const chosen =
-    Object.hasOwn(OPTIONS, option) || option === "job" ? option : "idea";
+    open.includes(option) || (option === "job" && jobs)
+      ? option
+      : open.includes("idea")
+        ? "idea"
+        : open[0];
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(16)));
   const state = await sign(
     { nonce, option: chosen, exp: Math.floor(Date.now() / 1000) + 600 },
@@ -247,7 +264,11 @@ async function callback(request, env) {
   const code = params.get("code");
   const payload = await verify(state, env.SESSION_SECRET);
   if (!code || !payload || cookie(request, "apply_state") !== state) {
-    return problem("That link has expired", "Start again from the memo.", env);
+    return problem(
+      "That link has expired",
+      "Start again from antiwork.com.",
+      env
+    );
   }
 
   let user, summary;
@@ -299,7 +320,7 @@ async function callback(request, env) {
 <div class="card"><strong>${dollars(net)}</strong> <span class="muted">of ${dollars(minimum)} in lifetime Gumroad sales, after refunds</span>
 <div class="bar" role="img" aria-label="${percent}% of the way to ${dollars(minimum)}"><div style="width:${percent}%"></div></div></div>
 <p>${escapeHtml(dollars(Math.max(1, Math.ceil((minimum - net) / 100)) * 100))} to go. Come back when you're past ${dollars(minimum)}.</p>
-<a class="button" href="${escapeHtml(env.SITE_URL)}">Back to the memo</a>`
+<a class="button" href="${escapeHtml(env.SITE_URL)}">Back to antiwork.com</a>`
     );
   }
 
@@ -316,11 +337,13 @@ async function callback(request, env) {
     env.SESSION_SECRET
   );
 
-  const choices = Object.entries(OPTIONS)
-    .map(
-      ([key, option]) =>
-        `<label><input type="radio" name="option" value="${key}"${key === payload.option ? " checked" : ""} required>${escapeHtml(option.title)} <span class="muted">· ${escapeHtml(option.detail)}</span></label>`
-    )
+  const open = openOptions(env);
+  const only = open.length === 1;
+  const choices = open
+    .map((key) => {
+      const option = OPTIONS[key];
+      return `<label><input type="radio" name="option" value="${key}"${only || key === payload.option ? " checked" : ""} required>${escapeHtml(option.title)} <span class="muted">· ${escapeHtml(option.detail)}</span></label>`;
+    })
     .join("");
 
   const response = page(
@@ -329,8 +352,7 @@ async function callback(request, env) {
 <div class="card"><strong>${dollars(net)}</strong><br><span class="muted">your lifetime Gumroad sales, after refunds. We attach this and your Gumroad profile to what you send.</span></div>
 <form method="post" action="/submit">
 <input type="hidden" name="session" value="${escapeHtml(session)}">
-<label>Which option?</label>
-<div class="choice">${choices}</div>
+${only ? `<input type="hidden" name="option" value="${open[0]}">` : `<label>Which option?</label>\n<div class="choice">${choices}</div>`}
 <label for="pitch">What do you want to make?</label>
 <textarea id="pitch" name="pitch" maxlength="${MAX_PITCH}" required></textarea>
 <label for="link">A link to your work (optional)</label>
@@ -369,20 +391,20 @@ async function submit(request, env) {
   try {
     form = await request.formData();
   } catch {
-    return problem("That didn't send", "Start again from the memo.", env);
+    return problem("That didn't send", "Start again from antiwork.com.", env);
   }
   const session = await verify(form.get("session"), env.SESSION_SECRET);
   if (!session || !session.uid) {
     return problem(
       "That page has expired",
-      "Sign in again from the memo. Copy your pitch first if you can go back to it.",
+      "Sign in again from antiwork.com. Copy your pitch first if you can go back to it.",
       env
     );
   }
   const option = String(form.get("option") || "");
   const pitch = String(form.get("pitch") || "").trim();
   let link = String(form.get("link") || "").trim();
-  if (!Object.hasOwn(OPTIONS, option) || !pitch) {
+  if (!openOptions(env).includes(option) || !pitch) {
     return problem(
       "Something is missing",
       "Pick an option and tell us what you want to make, then send it again.",
@@ -436,7 +458,7 @@ async function submit(request, env) {
   return page(
     "Sent",
     `<h1>Sent.</h1><p>We have your pitch, with your Gumroad profile attached.</p>
-<a class="button" href="${escapeHtml(env.SITE_URL)}">Back to the memo</a>`
+<a class="button" href="${escapeHtml(env.SITE_URL)}">Back to antiwork.com</a>`
   );
 }
 
