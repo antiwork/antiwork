@@ -4,16 +4,16 @@ import { GumroadWordmark } from "@/app/components/GumroadWordmark";
 import { Memo } from "@/app/components/Memo";
 
 export const metadata: Metadata = {
-  title: "Antiwork — We pay artists to make art.",
+  title: "Antiwork — We give artists tokens to make art.",
   description:
-    "$10,000 to build your thing. Then up to $1,000,000, based on the concept. For artists with over $10,000 in lifetime Gumroad earnings.",
+    "$10,000 in tokens to build your thing. A grant, for artists who have earned over $10,000 on Gumroad.",
 };
 
 const HEADER = [
   ["To", "Artists with ideas"],
   ["From", "Gumroad, Inc."],
   ["Date", "December 13, 2026"],
-  ["Re", "Money for your idea"],
+  ["Re", "Tokens for your idea"],
 ];
 
 export default function Home() {
@@ -48,9 +48,7 @@ export default function Home() {
         Gumroad is by and for creators and artists. So is this.
       </p>
 
-      <p className="mt-6">
-        We fund art like startups: money to start, more when it works.
-      </p>
+      <p className="mt-6">We fund art like startups: tokens to start.</p>
 
       <a
         href="https://gumroad.com"
