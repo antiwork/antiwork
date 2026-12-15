@@ -4,7 +4,9 @@ import { useState } from "react";
 
 type Path = "idea" | "job";
 
-const PINK = "#ec4899";
+// The one accent is the ink itself: black on white, white on black.
+const INK = "var(--fg)";
+const PAPER = "var(--bg)";
 
 // The Worker in apply-worker/: Gumroad sign-in, the $10K check and the form.
 const APPLY_URL = "https://apply.antiwork.com";
@@ -35,7 +37,7 @@ function OptionHeading({
       id={id}
       className="scroll-mt-6 border-t border-pill-border pt-6 text-[13px] uppercase tracking-[0.18em] text-muted"
     >
-      <span style={{ color: PINK }}>Option {number}</span> · {title}
+      <span style={{ color: INK }}>Option {number}</span> · {title}
     </p>
   );
 }
@@ -45,8 +47,8 @@ function ApplyButton({ option }: { option: Path }) {
     <div className="mt-10">
       <a
         href={`${APPLY_URL}/start?option=${option}`}
-        className="inline-flex items-center rounded-full border px-6 py-3 text-[15px] font-bold text-white no-underline"
-        style={{ borderColor: PINK, background: PINK }}
+        className="inline-flex items-center rounded-full border px-6 py-3 text-[15px] font-bold no-underline"
+        style={{ borderColor: INK, background: INK, color: PAPER }}
       >
         Apply with Gumroad →
       </a>
@@ -80,7 +82,7 @@ export function Memo() {
           <div className="mt-8 grid gap-3 sm:grid-cols-2">
             <div
               className="rounded-[12px] border bg-card px-5 py-4"
-              style={{ borderColor: PINK }}
+              style={{ borderColor: INK }}
             >
               <p className="m-0 text-[13px] uppercase tracking-[0.12em] text-muted">
                 Full time
@@ -96,7 +98,7 @@ export function Memo() {
                 <li>Remote</li>
                 <li>35 hours a week</li>
                 <li>No healthcare</li>
-                <li style={{ color: PINK }}>
+                <li style={{ color: INK }}>
                   <strong>20% time on your own game</strong>
                 </li>
               </ul>
@@ -120,7 +122,7 @@ export function Memo() {
 
           <p
             className="mt-12 text-[clamp(32px,9vw,52px)] font-bold leading-[1.05] tracking-[-0.04em]"
-            style={{ color: PINK }}
+            style={{ color: INK }}
           >
             20% time.
           </p>
@@ -137,15 +139,15 @@ export function Memo() {
                   key={d}
                   className="rounded-[10px] border px-1 py-3 text-center"
                   style={{
-                    borderColor: yours ? PINK : "var(--pill-border)",
-                    background: yours ? PINK : "var(--card)",
-                    color: yours ? "#ffffff" : "var(--fg)",
+                    borderColor: yours ? INK : "var(--pill-border)",
+                    background: yours ? INK : "var(--card)",
+                    color: yours ? PAPER : "var(--fg)",
                   }}
                 >
                   <span className="block text-[15px] font-bold">{d}</span>
                   <span
                     className="mt-1 block text-[11px] leading-[1.3]"
-                    style={{ color: yours ? "#ffffff" : "var(--muted)" }}
+                    style={{ color: yours ? PAPER : "var(--muted)" }}
                   >
                     {yours ? "yours" : "the job"}
                   </span>
@@ -194,7 +196,7 @@ export function Memo() {
                 aria-pressed={stage === i}
                 className="cursor-pointer border-0 border-b-[3px] border-solid bg-transparent p-0 pb-2 text-left transition-colors duration-300"
                 style={{
-                  borderBottomColor: stage === i ? PINK : "var(--pill-border)",
+                  borderBottomColor: stage === i ? INK : "var(--pill-border)",
                 }}
               >
                 <span
@@ -220,7 +222,7 @@ export function Memo() {
                 key={i}
                 className="aspect-square rounded-[3px] transition-colors duration-300"
                 style={{
-                  background: i < filled ? PINK : "var(--card-border)",
+                  background: i < filled ? INK : "var(--card-border)",
                   transitionDelay: `${i < filled ? i * 6 : 0}ms`,
                 }}
               />
@@ -232,8 +234,8 @@ export function Memo() {
             <button
               type="button"
               onClick={() => setStage((stage + 1) % STAGES.length)}
-              className="cursor-pointer rounded-full border px-4 py-[7px] text-[13px] font-bold text-white"
-              style={{ borderColor: PINK, background: PINK }}
+              className="cursor-pointer rounded-full border px-4 py-[7px] text-[13px] font-bold"
+              style={{ borderColor: INK, background: INK, color: PAPER }}
             >
               {stage === STAGES.length - 1 ? "Start over" : "100× it"}
             </button>
