@@ -51,10 +51,16 @@ export default function Home() {
         We fund games like startups: money to start, more when it works.
       </p>
 
+      <p className="mt-14">Sahil, Gianfranco and Ershad</p>
+
+      <p className="mt-1 text-[14px] text-muted">
+        with 100+ Gumroad alumni and 7,000+ investors
+      </p>
+
       <a
         href="#"
         aria-label="Back to top"
-        className="mt-14 inline-flex cursor-pointer items-center no-underline"
+        className="mt-10 inline-flex cursor-pointer items-center no-underline"
       >
         <Font text="A" color="var(--faint)" size={30} />
       </a>
