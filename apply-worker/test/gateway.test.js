@@ -6,6 +6,7 @@ import worker, { sign } from "../src/index.js";
 import {
   costOf,
   firstWords,
+  fresh,
   issueKey,
   keyFor,
   limitFor,
@@ -694,4 +695,78 @@ test("the overview is for the listed accounts only, and shows the calls with the
       .status,
     404
   );
+});
+
+test("a label taken off stops the key at the next look, and a new stage raises its limit", async () => {
+  const env = makeEnv();
+  const key = await withKey(env);
+  const github = (labels, status = 200) => {
+    const calls = [];
+    globalThis.fetch = async (url) => {
+      calls.push(String(url));
+      if (String(url).startsWith("https://api.github.com/")) {
+        return new Response(
+          JSON.stringify({ labels: labels.map((name) => ({ name })) }),
+          { status }
+        );
+      }
+      return new Response(
+        JSON.stringify({ usage: { prompt_tokens: 1, completion_tokens: 1 } })
+      );
+    };
+    return calls;
+  };
+  const post = () =>
+    call(env, "/deepseek/chat/completions", {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model: "deepseek-flash", messages: [] }),
+    });
+  const old = (minutes) =>
+    env.DB.prepare("UPDATE keys SET checked_at = ?")
+      .bind(Date.now() - minutes * 60 * 1000)
+      .run();
+
+  // A fresh look asks GitHub nothing.
+  let calls = github(["accepted"]);
+  assert.equal((await post()).response.status, 200);
+  assert.ok(!calls.some((url) => url.includes("api.github.com")));
+
+  // After five minutes it looks at the issue of the key, and takes the new stage.
+  await old(6);
+  calls = github(["accepted", "stage-1m"]);
+  assert.equal((await post()).response.status, 200);
+  assert.ok(
+    calls.includes(
+      "https://api.github.com/repos/antiwork/artist-applications/issues/7"
+    )
+  );
+  assert.equal(
+    (await row(env, "SELECT limit_micro FROM keys")).limit_micro,
+    1_000_000 * 1_000_000
+  );
+
+  // GitHub down: the last look holds for an hour, then the key waits.
+  await old(6);
+  github([], 500);
+  assert.equal((await post()).response.status, 200);
+  await old(61);
+  calls = github([], 500);
+  assert.equal((await post()).response.status, 503);
+  assert.ok(!calls.includes("https://api.deepseek.com/chat/completions"));
+
+  // The label is gone: the key stops, with no visit of the artist.
+  calls = github(["fund-own-idea"]);
+  assert.equal((await post()).response.status, 401);
+  assert.ok(!calls.includes("https://api.deepseek.com/chat/completions"));
+  assert.notEqual(
+    (await row(env, "SELECT revoked_at FROM keys")).revoked_at,
+    null
+  );
+
+  // Put back, it works again.
+  await old(6);
+  github(["accepted"]);
+  assert.equal((await post()).response.status, 200);
+  assert.equal(typeof fresh, "function");
 });

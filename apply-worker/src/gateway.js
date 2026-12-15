@@ -86,7 +86,7 @@ export async function keyFor(uid, version, secret) {
 }
 
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS keys (uid TEXT PRIMARY KEY, name TEXT, email TEXT, issue INTEGER, key_hash TEXT NOT NULL UNIQUE, version INTEGER NOT NULL DEFAULT 1, limit_micro INTEGER NOT NULL, spent_micro INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, revoked_at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS keys (uid TEXT PRIMARY KEY, name TEXT, email TEXT, issue INTEGER, key_hash TEXT NOT NULL UNIQUE, version INTEGER NOT NULL DEFAULT 1, limit_micro INTEGER NOT NULL, spent_micro INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, revoked_at INTEGER, checked_at INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, uid TEXT NOT NULL, at INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT, path TEXT, status INTEGER, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0, cost_micro INTEGER NOT NULL DEFAULT 0, priced INTEGER NOT NULL DEFAULT 1, ms INTEGER, log TEXT, first_words TEXT)`,
   `CREATE INDEX IF NOT EXISTS requests_uid_at ON requests (uid, at)`,
   `CREATE INDEX IF NOT EXISTS requests_at ON requests (at)`,
@@ -159,7 +159,7 @@ export async function issueKey(profile, accepted, env, now = Date.now()) {
     const key = await keyFor(profile.uid, 1, env.SESSION_SECRET);
     await db
       .prepare(
-        "INSERT INTO keys (uid, name, email, issue, key_hash, version, limit_micro, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)"
+        "INSERT INTO keys (uid, name, email, issue, key_hash, version, limit_micro, created_at, checked_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)"
       )
       .bind(
         profile.uid,
@@ -168,15 +168,16 @@ export async function issueKey(profile, accepted, env, now = Date.now()) {
         accepted.number,
         await sha256(key),
         limit,
+        now,
         now
       )
       .run();
   } else {
     await db
       .prepare(
-        "UPDATE keys SET limit_micro = ?, issue = ?, revoked_at = NULL WHERE uid = ?"
+        "UPDATE keys SET limit_micro = ?, issue = ?, revoked_at = NULL, checked_at = ? WHERE uid = ?"
       )
-      .bind(limit, accepted.number, profile.uid)
+      .bind(limit, accepted.number, now, profile.uid)
       .run();
   }
   row = await db
@@ -198,6 +199,52 @@ export async function revokeKey(uid, env, now = Date.now()) {
     )
     .bind(now, uid)
     .run();
+}
+
+// The gateway looks at the labels of a key's application again when its last
+// look is older than this, so a label that is taken off stops the key (and a
+// new stage raises its limit) within minutes, with no visit of the artist.
+const CHECK_EVERY = 5 * 60 * 1000;
+const CHECK_MUST = 60 * 60 * 1000;
+
+// The row of a key, brought up to date from its issue when the last look is
+// old. When GitHub does not answer, the last look holds for an hour; after
+// that the key waits (null) until GitHub answers again.
+export async function fresh(row, env, db, now = Date.now()) {
+  if (now - row.checked_at < CHECK_EVERY) return row;
+  let labels;
+  try {
+    const response = await fetch(
+      `https://api.github.com/repos/${env.GITHUB_REPO}/issues/${Number(row.issue)}`,
+      {
+        headers: {
+          authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          accept: "application/vnd.github+json",
+          "user-agent": "antiwork-apply",
+        },
+      }
+    );
+    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+    labels = (await response.json()).labels || [];
+  } catch (error) {
+    console.error("key check failed", row.uid, error);
+    return now - row.checked_at < CHECK_MUST ? row : null;
+  }
+  const limit = limitFor(labels) * MICRO;
+  const revoked = limit ? null : (row.revoked_at ?? now);
+  const next = {
+    ...row,
+    limit_micro: limit || row.limit_micro,
+    revoked_at: revoked,
+    checked_at: now,
+  };
+  await db
+    .prepare(
+      "UPDATE keys SET limit_micro = ?, revoked_at = ?, checked_at = ? WHERE uid = ?"
+    )
+    .bind(next.limit_micro, next.revoked_at, now, row.uid)
+    .run();
+  return next;
 }
 
 function refuse(status, message, type = "invalid_request_error") {
@@ -488,24 +535,6 @@ async function record(env, db, entry, requestText, replyStream) {
   } catch {
     // Kept as text.
   }
-  await env.LOGS.put(
-    log,
-    JSON.stringify({
-      id: entry.id,
-      uid: entry.uid,
-      at: entry.at,
-      provider: entry.provider,
-      path: entry.path,
-      model: entry.model,
-      status: entry.status,
-      usage,
-      cost_micro: cost.micro,
-      request: requestBody,
-      reply: text,
-      reply_cut: cut,
-    }),
-    { httpMetadata: { contentType: "application/json" } }
-  );
   const u = usage || { input: 0, output: 0, cache_read: 0, cache_write: 0 };
   await db.batch([
     db
@@ -534,6 +563,25 @@ async function record(env, db, entry, requestText, replyStream) {
       .prepare("UPDATE keys SET spent_micro = spent_micro + ? WHERE uid = ?")
       .bind(cost.micro, entry.uid),
   ]);
+  // The charge is written first, so a log that fails to store loses no charge.
+  await env.LOGS.put(
+    log,
+    JSON.stringify({
+      id: entry.id,
+      uid: entry.uid,
+      at: entry.at,
+      provider: entry.provider,
+      path: entry.path,
+      model: entry.model,
+      status: entry.status,
+      usage,
+      cost_micro: cost.micro,
+      request: requestBody,
+      reply: text,
+      reply_cut: cut,
+    }),
+    { httpMetadata: { contentType: "application/json" } }
+  );
 }
 
 // One call through a key. Returns null when the address is not the gateway's.
@@ -556,12 +604,16 @@ export async function gateway(request, env, ctx) {
     return refuse(503, "Antiwork keys are not open yet.", "api_error");
   }
   const key = presented(request, url);
-  const row = key.startsWith("aw_")
+  const found = key.startsWith("aw_")
     ? await db
         .prepare("SELECT * FROM keys WHERE key_hash = ?")
         .bind(await sha256(key))
         .first()
     : null;
+  const row = found && (await fresh(found, env, db));
+  if (found && !row) {
+    return refuse(503, "We could not check this key just now.", "api_error");
+  }
   if (!row || row.revoked_at) {
     return refuse(
       401,

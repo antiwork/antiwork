@@ -27,7 +27,7 @@ Run its tests with `node --test` inside `apply-worker/`. A push to `main` that t
 
 An accepted artist's $10,000 is credits on a key, and the same Worker is the gateway that the key goes through (`apply-worker/src/gateway.js`).
 
-- **Accepting.** Put the label `accepted` on the artist's issue in `antiwork/artist-applications`. That is a $10,000 limit; `stage-1m` beside it makes it $1,000,000. Take `accepted` off and the key stops.
+- **Accepting.** Put the label `accepted` on the artist's issue in `antiwork/artist-applications`. That is a $10,000 limit; `stage-1m` beside it makes it $1,000,000. Take `accepted` off and the key stops within five minutes: the gateway looks at the labels again that often.
 - **The key.** The artist opens `https://apply.antiwork.com/start?option=key`, signs in with Gumroad and sees their key, what is used, and the addresses to use it at. The page says that everything sent with the key, and every reply, is stored.
 - **Using it.** The key works as a provider's own key at `/anthropic`, `/openai`, `/google` and `/deepseek` (for example `ANTHROPIC_BASE_URL=https://apply.antiwork.com/anthropic`). Only the addresses whose tokens are counted are open: messages, chat completions, responses and generateContent.
 - **Counting.** Each call is priced from the tokens that the provider reports and the list in `apply-worker/src/prices.js` (read from the providers' price pages on 2026-12-15; update it when a price changes). A model that is not listed is charged as the dearest of its provider. A key that has spent its limit gets 402. Fees outside of tokens (a provider's web search, for one) are not counted.
