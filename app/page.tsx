@@ -3,45 +3,48 @@ import { Font } from "@/app/components/Font";
 import { GumroadWordmark } from "@/app/components/GumroadWordmark";
 
 export const metadata: Metadata = {
-  title: "Antiwork — token grants for artists",
+  title: "Antiwork — hiring Gumroad artists",
   description:
-    "$10,000 in tokens to make art. A grant, for artists who have earned over $10,000 on Gumroad.",
+    "$50 an hour, or full time at $88,000 a year with 20% time on your own work. For artists who have made over $10,000 on Gumroad.",
 };
 
-// The Worker in apply-worker/: Gumroad sign-in, the $10K check and the form.
-const APPLY_URL = "https://apply.antiwork.com/start?option=idea";
+// The Worker in apply-worker/: Gumroad sign-in, the $10K check and the form,
+// which asks which of the two jobs.
+const APPLY_URL = "https://apply.antiwork.com/start?option=job";
 
 const GET = [
   <>
-    <strong>$10,000</strong> in tokens to make art.
+    <strong>$50 an hour</strong>, up to 35 hours a week.
   </>,
-  "A film, a game, whatever it is.",
-  "It's a grant. What you make stays yours.",
   <>
-    For artists who have earned over <strong>$10,000</strong> on Gumroad.
+    Or full time: <strong>$88,000 a year</strong>, with 20% time on your own
+    work.
+  </>,
+  <>
+    For artists who have made over <strong>$10,000</strong> on Gumroad.
   </>,
 ];
 
 const FAQ: [string, string][] = [
   [
-    "What are tokens?",
-    "What AI models run on. You get one key that works with Claude, GPT, Gemini and DeepSeek, with $10,000 on it.",
+    "What is the work?",
+    "Antiwork Studios is making a game. You'd make the art for it.",
   ],
   [
-    "What can I make?",
-    "Art. A film, a game, whatever it is. Your idea, made your way.",
+    "What are the two options?",
+    "Hourly: $50 an hour, up to 35 hours a week. Full time: $88,000 a year, remote, 35 hours a week, no healthcare.",
+  ],
+  [
+    "What is 20% time?",
+    "Full time, Wednesday is for your own work. We want you to use it. You'd have to be very self-motivated.",
   ],
   [
     "Who can apply?",
-    "Anyone who has earned over $10,000 on Gumroad. You sign in with Gumroad, so we can see that.",
-  ],
-  [
-    "What do you want back?",
-    "Nothing. It's a grant. What you make stays yours.",
+    "Artists who have made over $10,000 on Gumroad. You sign in with Gumroad, so we can see that.",
   ],
   [
     "How do I apply?",
-    "Sign in with Gumroad and tell us what you want to make. That's the whole form.",
+    "Sign in with Gumroad, pick an option and tell us about your work. That's the whole form.",
   ],
   ["Why?", "Gumroad is by and for creators and artists. So is this."],
 ];
@@ -60,7 +63,7 @@ export default function Home() {
       </div>
 
       <h1 className="mt-10 text-[20px] font-bold leading-[1.5] text-fg">
-        Antiwork — token grants for artists
+        Antiwork — hiring Gumroad artists
       </h1>
 
       <ul className="mt-5 list-disc space-y-1 pl-5 text-[18px]">
@@ -70,7 +73,7 @@ export default function Home() {
       </ul>
 
       <a
-        id="idea"
+        id="job"
         href={APPLY_URL}
         className="mt-8 inline-flex items-center rounded-full border px-6 py-3 text-[15px] font-bold no-underline"
         style={{

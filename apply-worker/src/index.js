@@ -229,7 +229,9 @@ async function start(request, env) {
       ? option
       : open.includes("idea")
         ? "idea"
-        : open[0];
+        : jobs
+          ? "job"
+          : open[0];
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(16)));
   const state = await sign(
     { nonce, option: chosen, exp: Math.floor(Date.now() / 1000) + 600 },
@@ -396,7 +398,7 @@ async function callback(request, env) {
 <form method="post" action="/submit">
 <input type="hidden" name="session" value="${escapeHtml(session)}">
 ${only ? `<input type="hidden" name="option" value="${open[0]}">` : `<label>Which option?</label>\n<div class="choice">${choices}</div>`}
-<label for="pitch">What do you want to make?</label>
+<label for="pitch">${open.includes("idea") ? "What do you want to make?" : "Tell us about your work"}</label>
 <textarea id="pitch" name="pitch" maxlength="${MAX_PITCH}" required></textarea>
 <label for="link">A link to your work (optional)</label>
 <input id="link" name="link" type="url" maxlength="${MAX_LINK}" placeholder="https://">
@@ -500,7 +502,7 @@ async function submit(request, env) {
   }
   return page(
     "Sent",
-    `<h1>Sent.</h1><p>We have your pitch, with your Gumroad profile attached.</p>
+    `<h1>Sent.</h1><p>We have it, with your Gumroad profile attached.</p>
 <a class="button" href="${escapeHtml(env.SITE_URL)}">Back to antiwork.com</a>`
   );
 }
