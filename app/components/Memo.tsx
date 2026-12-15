@@ -68,7 +68,8 @@ export function Memo() {
       </p>
 
       <p className="mt-6 text-[20px] text-fg">
-        You need over <strong>$10,000</strong> in lifetime Gumroad earnings.
+        If you&apos;ve earned over <strong>$10,000</strong> on Gumroad, this is
+        for you.
       </p>
 
       {SHOW_STUDIO && (
@@ -178,17 +179,24 @@ export function Memo() {
         )}
 
         <p className="mt-8 text-[20px] text-fg">
-          <strong>$10,000</strong> to build your thing. A grant. No strings.
+          You get <strong>$10,000</strong> to build your thing. It&apos;s a
+          grant. Yours to keep.
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
-          If the concept works, up to <strong>$1,000,000</strong> in tokens, for
-          a team you recruit as creative partners.
+          If it&apos;s working, we&apos;ll back you with up to{" "}
+          <strong>$1,000,000</strong> in tokens, enough to bring on a team of
+          creative partners.
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
-          You&apos;re the GPs. We&apos;re the LP, and not a completely silent
-          one. We get our money back first. After that, we split sales 50/50.
+          It stays your game. You and your partners run it. We&apos;re the
+          backer in the corner: mostly quiet, there when you want us.
+        </p>
+
+        <p className="mt-8 text-[20px] text-fg">
+          When the game makes money, we get back what we put in. After that, we
+          split it 50/50.
         </p>
 
         <figure className="mt-10">
