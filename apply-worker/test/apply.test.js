@@ -344,3 +344,23 @@ test("with only the fund open, a job link lands on the fund and a job cannot be 
     delete env.OPEN_OPTIONS;
   }
 });
+
+test("with the two jobs open and the grant closed, a grant link asks which job", async () => {
+  env.OPEN_OPTIONS = "fulltime,hourly";
+  try {
+    fake();
+    const { response, state } = await signIn("idea");
+    assert.equal((await verify(state, env.SESSION_SECRET)).option, "job");
+    const html = await response.text();
+    assert.match(html, /Which option\?/);
+    assert.match(html, /Tell us about your work/);
+    assert.doesNotMatch(html, /I have my own idea| checked/);
+    const session = html.match(/name="session" value="([^"]+)"/)[1];
+    assert.equal(
+      (await post({ session, option: "idea", pitch: "hi" })).status,
+      400
+    );
+  } finally {
+    delete env.OPEN_OPTIONS;
+  }
+});
