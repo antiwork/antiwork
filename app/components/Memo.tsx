@@ -9,22 +9,6 @@ const APPLY_URL = "https://apply.antiwork.com";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
-// The payback, with $1,000,000 put in: we get that back first, and the rest
-// is split 50/50. Amounts are in thousands of dollars.
-const PUT_IN = 1000;
-const PAYBACK = [1000, 2000, 5000, 10000].map((revenue) => {
-  const you = Math.max(0, revenue - PUT_IN) / 2;
-  return { revenue, you, us: revenue - you };
-});
-
-function short(thousands: number) {
-  return thousands >= 1000
-    ? `$${thousands / 1000}M`
-    : thousands > 0
-      ? `$${thousands}K`
-      : "$0";
-}
-
 // The studio's job and hourly work are hidden for now: the memo is the fund
 // alone. Turn this on, and add fulltime and hourly to OPEN_OPTIONS in
 // apply-worker/wrangler.jsonc, to show them again.
@@ -67,7 +51,7 @@ export function Memo() {
   return (
     <>
       <p className="mt-10 text-[20px] text-fg">
-        We pay artists to make art. A film, a game, whatever it is.
+        We give artists tokens to make art. A film, a game, whatever it is.
       </p>
 
       <p className="mt-6 text-[20px] text-fg">
@@ -182,75 +166,11 @@ export function Memo() {
         )}
 
         <p className="mt-8 text-[20px] text-fg">
-          You get <strong>$10,000</strong> to build your thing. It&apos;s a
-          grant. Yours to keep.
+          You get <strong>$10,000</strong> in tokens to build your thing.
+          It&apos;s a grant. Yours to use.
         </p>
 
-        <p className="mt-8 text-[20px] text-fg">
-          If it&apos;s working, we&apos;ll back you with up to{" "}
-          <strong>$1,000,000</strong> in tokens, enough to bring on a team of
-          creative partners.
-        </p>
-
-        <p className="mt-8 text-[20px] text-fg">
-          It stays yours. You and your partners run it. We&apos;re the backer in
-          the corner: mostly quiet, there when you want us.
-        </p>
-
-        <p className="mt-8 text-[20px] text-fg">
-          When it makes money, we get back what we put in. After that, we split
-          it 50/50.
-        </p>
-
-        <figure className="mt-10">
-          <figcaption className="text-[13px] uppercase tracking-[0.12em] text-muted">
-            Say we put in $1M
-          </figcaption>
-          <div className="mt-4 space-y-5">
-            {PAYBACK.map((row) => (
-              <div key={row.revenue}>
-                <div className="flex items-baseline justify-between gap-3 text-[14px]">
-                  <span className="text-fg">
-                    It makes <strong>{short(row.revenue)}</strong>
-                  </span>
-                  <span className="text-muted">
-                    You {short(row.you)} · Us {short(row.us)}
-                  </span>
-                </div>
-                <div
-                  className="mt-2 flex h-3 overflow-hidden rounded-full"
-                  style={{ background: "var(--card-border)" }}
-                  role="img"
-                  aria-label={`Of ${short(row.revenue)}, you get ${short(row.you)} and we get ${short(row.us)}.`}
-                >
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${(row.you / row.revenue) * 100}%`,
-                      background: INK,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="mt-4 flex items-center gap-4 text-[13px] text-muted">
-            <span className="inline-flex items-center gap-2">
-              <span
-                className="inline-block h-3 w-3 rounded-full"
-                style={{ background: INK }}
-              />
-              You
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span
-                className="inline-block h-3 w-3 rounded-full"
-                style={{ background: "var(--card-border)" }}
-              />
-              Us
-            </span>
-          </p>
-        </figure>
+        <p className="mt-8 text-[20px] text-fg">What you make stays yours.</p>
 
         <ApplyButton option="idea" />
       </section>

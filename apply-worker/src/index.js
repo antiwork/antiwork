@@ -32,7 +32,7 @@ export const OPTIONS = {
   idea: {
     label: "fund-own-idea",
     title: "I have my own idea",
-    detail: "$10K to build it, up to $1M afterwards",
+    detail: "$10K in tokens to build it",
   },
 };
 
