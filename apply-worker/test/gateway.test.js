@@ -755,6 +755,28 @@ test("an accepted artist sees their key and that we keep everything; others get 
   );
 });
 
+test("the key page lists only the providers that have our key", async () => {
+  const env = makeEnv();
+  delete env.GOOGLE_API_KEY;
+  delete env.DEEPSEEK_API_KEY;
+  const page = await signInAs(env, "key", {
+    issues: [application("u_1", ["accepted"])],
+  });
+  const html = await page.text();
+  assert.match(html, /of credits for Claude and GPT\./);
+  assert.match(html, /ANTHROPIC_BASE_URL=/);
+  assert.match(html, /OPENAI_BASE_URL=/);
+  assert.doesNotMatch(html, /GEMINI|DEEPSEEK|Gemini|DeepSeek/);
+
+  delete env.ANTHROPIC_API_KEY;
+  delete env.OPENAI_API_KEY;
+  const closed = await signInAs(env, "key", {
+    issues: [application("u_1", ["accepted"])],
+  });
+  assert.equal(closed.status, 503);
+  assert.match(await closed.text(), /Keys are not open yet/);
+});
+
 test("the overview is for the listed accounts only, and shows the calls with their words", async () => {
   const env = makeEnv();
   const key = await withKey(env);
