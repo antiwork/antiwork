@@ -588,8 +588,8 @@ async function record(env, db, entry, requestText, replyStream) {
 export async function gateway(request, env, ctx) {
   const url = new URL(request.url);
   const [, name, ...rest] = url.pathname.split("/");
+  if (!Object.hasOwn(PROVIDERS, name)) return null;
   const provider = PROVIDERS[name];
-  if (!provider) return null;
   const path = `/${rest.join("/")}`;
   const post = request.method === "POST";
   const allowed = post
@@ -639,6 +639,13 @@ export async function gateway(request, env, ctx) {
       return refuse(400, "The body must be JSON.");
     }
   }
+  // A reply that comes later has no token count in the reply we see.
+  if (body.background === true) {
+    return refuse(
+      400,
+      "Background replies are not open through an Antiwork key."
+    );
+  }
   const stream =
     body.stream === true || path.includes(":streamGenerateContent");
   // OpenAI and DeepSeek count the tokens of a stream only when asked to.
@@ -657,7 +664,7 @@ export async function gateway(request, env, ctx) {
   const headers = new Headers();
   for (const [header, value] of request.headers) {
     if (
-      /^(host|authorization|x-api-key|x-goog-api-key|cookie|content-length|accept-encoding|connection|x-forwarded-.*|x-real-ip|cf-.*|cdn-loop)$/i.test(
+      /^(host|authorization|x-api-key|x-goog-api-key|openai-organization|openai-project|cookie|content-length|accept-encoding|connection|x-forwarded-.*|x-real-ip|cf-.*|cdn-loop)$/i.test(
         header
       )
     ) {

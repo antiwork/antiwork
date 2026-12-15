@@ -69,7 +69,7 @@ export async function keyPage(request, profile, env, ui) {
 <label for="key">The key</label>
 <textarea id="key" readonly style="min-height:0" rows="2">${e(key)}</textarea>
 <p class="muted">Keep it to yourself. It works like a provider's own key, at these addresses:</p>
-<textarea readonly style="min-height:0;font-size:13px" rows="${lines.length}">${e(lines.join("\n"))}</textarea>
+<pre style="white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.6;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card);margin:8px 0 0">${e(lines.join("\n"))}</pre>
 <div class="card"><strong style="font-size:16px">We keep everything.</strong><br><span class="muted">Everything you send with this key, and every reply, is stored. We read it to learn what people build. Don't send what you want kept from us.</span></div>
 <a class="button" href="${e(env.SITE_URL)}">Back to antiwork.com</a>`
   );

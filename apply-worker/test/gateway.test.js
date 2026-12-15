@@ -445,6 +445,17 @@ test("only the addresses that are counted are open, and nothing is open without 
     404
   );
   assert.equal((await post("/openai/v1/../v1/files")).response.status, 404);
+  assert.equal((await post("/constructor/v1/messages")).response.status, 404);
+  assert.equal(
+    (
+      await call(env, "/openai/v1/responses", {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model: "gpt-6-luna", background: true }),
+      })
+    ).response.status,
+    400
+  );
   assert.equal(calls.length, 0);
   assert.equal(
     (await post("/openai/v1/responses", { ...env, LOGS: undefined })).response
