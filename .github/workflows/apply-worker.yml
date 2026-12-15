@@ -43,6 +43,12 @@ jobs:
       GUMROAD_CLIENT_SECRET: ${{ secrets.GUMROAD_CLIENT_SECRET }}
       SESSION_SECRET: ${{ secrets.APPLY_SESSION_SECRET }}
       GITHUB_TOKEN: ${{ secrets.APPLY_GITHUB_TOKEN }}
+      # The key gateway: the provider keys that an artist's key spends on.
+      # Each is optional, and a provider without one stays closed.
+      ANTHROPIC_API_KEY: ${{ secrets.GATEWAY_ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.GATEWAY_OPENAI_API_KEY }}
+      GOOGLE_API_KEY: ${{ secrets.GATEWAY_GOOGLE_API_KEY }}
+      DEEPSEEK_API_KEY: ${{ secrets.GATEWAY_DEEPSEEK_API_KEY }}
     steps:
       # Until all six repository secrets exist there is nothing to deploy with,
       # so say which are missing and stop without failing the run.
@@ -76,5 +82,9 @@ jobs:
             GUMROAD_CLIENT_ID: env.GUMROAD_CLIENT_ID,
             GUMROAD_CLIENT_SECRET: env.GUMROAD_CLIENT_SECRET,
             SESSION_SECRET: env.SESSION_SECRET,
-            GITHUB_TOKEN: env.GITHUB_TOKEN
-          }' | npx --yes wrangler@4.169.0 secret bulk
+            GITHUB_TOKEN: env.GITHUB_TOKEN,
+            ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
+            OPENAI_API_KEY: env.OPENAI_API_KEY,
+            GOOGLE_API_KEY: env.GOOGLE_API_KEY,
+            DEEPSEEK_API_KEY: env.DEEPSEEK_API_KEY
+          } | with_entries(select(.value != null and .value != ""))' | npx --yes wrangler@4.169.0 secret bulk
