@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 const HEADER = [
   ["To", "Artists with ideas"],
-  ["From", "Antiwork"],
+  ["From", "Gumroad, Inc."],
   ["Date", "December 13, 2026"],
   ["Re", "Money for your idea"],
 ];
