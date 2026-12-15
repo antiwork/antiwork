@@ -19,11 +19,14 @@
     // the keys. Empty: nobody.
     "ADMIN_GUMROAD_IDS": "",
   },
-  // The key gateway's store (src/gateway.js): the keys and calls in D1, each
-  // call in full in R2. `wrangler deploy` creates both by name when they do not
-  // exist yet. The gateway stays closed until a provider's key is set.
-  "d1_databases": [{ "binding": "DB", "database_name": "antiwork-apply" }],
-  "r2_buckets": [{ "binding": "LOGS", "bucket_name": "antiwork-apply-logs" }],
+  // The key gateway (src/gateway.js) is off until both of these are bound and
+  // a provider's key is set. Create them once, then uncomment with the id:
+  //   npx wrangler d1 create antiwork-apply
+  //   npx wrangler r2 bucket create antiwork-apply-logs
+  // "d1_databases": [
+  //   { "binding": "DB", "database_name": "antiwork-apply", "database_id": "<id>" }
+  // ],
+  // "r2_buckets": [{ "binding": "LOGS", "bucket_name": "antiwork-apply-logs" }],
   // Secrets (set by the deploy workflow from repository secrets):
   //   GUMROAD_CLIENT_ID, GUMROAD_CLIENT_SECRET  the Gumroad OAuth application
   //   SESSION_SECRET                            signs the state and the form
