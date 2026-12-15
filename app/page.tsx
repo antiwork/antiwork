@@ -3,9 +3,9 @@ import { Font } from "@/app/components/Font";
 import { GumroadWordmark } from "@/app/components/GumroadWordmark";
 
 export const metadata: Metadata = {
-  title: "Antiwork — hiring Gumroad artists",
+  title: "Antiwork — hiring Gumroad creators",
   description:
-    "$50 an hour, or full time at $88,000 a year with 20% time on your own work. For artists who have made over $10,000 on Gumroad.",
+    "$50 an hour, or full time at $88,000 a year with 20% time on your own work. For creators who have made over $10,000 on Gumroad.",
 };
 
 // The Worker in apply-worker/: Gumroad sign-in, the $10K check and the form,
@@ -21,7 +21,7 @@ const GET = [
     work.
   </>,
   <>
-    For artists who have made over <strong>$10,000</strong> on Gumroad.
+    For creators who have made over <strong>$10,000</strong> on Gumroad.
   </>,
 ];
 
@@ -40,13 +40,13 @@ const FAQ: [string, string][] = [
   ],
   [
     "Who can apply?",
-    "Artists who have made over $10,000 on Gumroad. You sign in with Gumroad, so we can see that.",
+    "Creators who have made over $10,000 on Gumroad. You sign in with Gumroad, so we can see that.",
   ],
   [
     "How do I apply?",
     "Sign in with Gumroad, pick an option and tell us about your work. That's the whole form.",
   ],
-  ["Why?", "Gumroad is by and for creators and artists. So is this."],
+  ["Why?", "Gumroad is by and for creators. So is this."],
 ];
 
 export default function Home() {
@@ -63,7 +63,7 @@ export default function Home() {
       </div>
 
       <h1 className="mt-10 text-[20px] font-bold leading-[1.5] text-fg">
-        Antiwork — hiring Gumroad artists
+        Antiwork — hiring Gumroad creators
       </h1>
 
       <ul className="mt-5 list-disc space-y-1 pl-5 text-[18px]">

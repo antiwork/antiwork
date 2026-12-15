@@ -105,7 +105,10 @@ test("HEAD on /start redirects to Gumroad like GET", async () => {
     env
   );
   assert.equal(response.status, 302);
-  assert.match(response.headers.get("location"), /^https:\/\/gumroad\.com\/oauth\/authorize\?/);
+  assert.match(
+    response.headers.get("location"),
+    /^https:\/\/gumroad\.com\/oauth\/authorize\?/
+  );
 });
 
 test("an unknown option falls back to the idea path", async () => {
@@ -313,7 +316,10 @@ test("issueFor works without a name, email or link", () => {
     "pitch",
     ""
   );
-  assert.match(issue.title, /^u_9 · \$15,000 · I want hourly work at Antiwork Studios$/);
+  assert.match(
+    issue.title,
+    /^u_9 · \$15,000 · I want hourly work at Antiwork Studios$/
+  );
   assert.match(issue.body, /not shared/);
   assert.ok(!issue.body.includes("**Link:**"));
 });
