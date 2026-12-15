@@ -13,7 +13,7 @@ const APPLY_URL = "https://apply.antiwork.com";
 
 const STAGES = [
   { amount: "$10K", squares: 1, label: "Build it." },
-  { amount: "$1M", squares: 100, label: "Make it AAA." },
+  { amount: "$1M", squares: 100, label: "Make it big." },
 ];
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
@@ -64,7 +64,7 @@ export function Memo() {
   return (
     <>
       <p className="mt-10 text-[20px] text-fg">
-        We pay artists to make video games.
+        We pay artists to make art. A film, a game, whatever it is.
       </p>
 
       <p className="mt-6 text-[20px] text-fg">
@@ -190,13 +190,13 @@ export function Memo() {
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
-          It stays your game. You and your partners run it. We&apos;re the
-          backer in the corner: mostly quiet, there when you want us.
+          It stays yours. You and your partners run it. We&apos;re the backer in
+          the corner: mostly quiet, there when you want us.
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
-          When the game makes money, we get back what we put in. After that, we
-          split it 50/50.
+          When it makes money, we get back what we put in. After that, we split
+          it 50/50.
         </p>
 
         <figure className="mt-10">

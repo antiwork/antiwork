@@ -3,7 +3,7 @@ import { Font } from "@/app/components/Font";
 import { Memo } from "@/app/components/Memo";
 
 export const metadata: Metadata = {
-  title: "Antiwork — We pay artists to make video games.",
+  title: "Antiwork — We pay artists to make art.",
   description:
     "$10,000 to build your thing. Then up to $1,000,000, based on the concept. For artists with over $10,000 in lifetime Gumroad earnings.",
 };
@@ -48,7 +48,7 @@ export default function Home() {
       </p>
 
       <p className="mt-6">
-        We fund games like startups: money to start, more when it works.
+        We fund art like startups: money to start, more when it works.
       </p>
 
       <p className="mt-14">Sahil, Gianfranco and Ershad</p>
