@@ -176,12 +176,12 @@ export function Memo() {
         )}
 
         <p className="mt-8 text-[20px] text-fg">
-          <strong>$10,000</strong> to build your thing.
+          <strong>$10,000</strong> to build your thing. A grant. No strings.
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
-          If the concept works, up to <strong>$1,000,000</strong>, on standard
-          publishing terms.
+          If the concept works, up to <strong>$1,000,000</strong>. We get our
+          money back first. After that, we split sales 50/50.
         </p>
 
         <figure className="mt-10">
