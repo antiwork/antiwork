@@ -11,7 +11,6 @@ const APPLY_URL = "https://apply.antiwork.com";
 
 const STAGES = [
   { amount: "$10K", squares: 1, label: "Build it." },
-  { amount: "$100K", squares: 10, label: "If the concept works." },
   { amount: "$1M", squares: 100, label: "Make it AAA." },
 ];
 
@@ -177,15 +176,16 @@ export function Memo() {
         )}
 
         <p className="mt-8 text-[20px] text-fg">
-          <strong>$10,000</strong> to build your thing.
+          <strong>$10,000</strong> to build your thing. A grant. No strings.
         </p>
 
         <p className="mt-8 text-[20px] text-fg">
-          Then up to <strong>$1,000,000</strong>, based on the concept.
+          If the concept works, up to <strong>$1,000,000</strong>. We get our
+          money back first. After that, we split sales 50/50.
         </p>
 
         <figure className="mt-10">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             {STAGES.map((s, i) => (
               <button
                 key={s.amount}
@@ -235,7 +235,7 @@ export function Memo() {
               className="cursor-pointer rounded-full border px-4 py-[7px] text-[13px] font-bold text-white"
               style={{ borderColor: PINK, background: PINK }}
             >
-              {stage === STAGES.length - 1 ? "Start over" : "10× it"}
+              {stage === STAGES.length - 1 ? "Start over" : "100× it"}
             </button>
           </figcaption>
         </figure>
