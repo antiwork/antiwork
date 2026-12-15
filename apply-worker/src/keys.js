@@ -26,7 +26,8 @@ function bar(spent, limit) {
 // After the Gumroad sign-in from /start?option=key: the key of this artist,
 // made now if their application has the label "accepted".
 export async function keyPage(request, profile, env, ui) {
-  if (!(await store(env))) {
+  const open = openProviders(env);
+  if (!(await store(env)) || open.length === 0) {
     return ui.problem("Keys are not open yet", "Come back soon.", env, 503);
   }
   let accepted;
@@ -52,20 +53,14 @@ export async function keyPage(request, profile, env, ui) {
   const { row, key } = await issueKey(profile, accepted, env);
   const origin = new URL(request.url).origin;
   const e = ui.escapeHtml;
-  const lines = [
-    `ANTHROPIC_BASE_URL=${origin}/anthropic`,
-    `ANTHROPIC_API_KEY=${key}`,
-    `OPENAI_BASE_URL=${origin}/openai/v1`,
-    `OPENAI_API_KEY=${key}`,
-    `GOOGLE_GEMINI_BASE_URL=${origin}/google`,
-    `GEMINI_API_KEY=${key}`,
-    `DEEPSEEK_BASE_URL=${origin}/deepseek`,
-    `DEEPSEEK_API_KEY=${key}`,
-  ];
+  const lines = open.flatMap((name) => [
+    `${SETUP[name].base}=${origin}/${SETUP[name].path}`,
+    `${SETUP[name].key}=${key}`,
+  ]);
   return ui.page(
     "Your key",
     `<h1>Your key${profile.name ? `, ${e(profile.name)}` : ""}.</h1>
-<div class="card"><strong>${money(row.limit_micro)}</strong><br><span class="muted">of credits for Claude, GPT, Gemini and DeepSeek. ${money(row.spent_micro)} used.</span>${bar(row.spent_micro, row.limit_micro)}</div>
+<div class="card"><strong>${money(row.limit_micro)}</strong><br><span class="muted">of credits for ${e(listOf(open.map((name) => SETUP[name].label)))}. ${money(row.spent_micro)} used.</span>${bar(row.spent_micro, row.limit_micro)}</div>
 <label for="key">The key</label>
 <textarea id="key" readonly style="min-height:0" rows="2">${e(key)}</textarea>
 <p class="muted">Keep it to yourself. It works like a provider's own key, at these addresses:</p>
@@ -73,6 +68,46 @@ export async function keyPage(request, profile, env, ui) {
 <div class="card"><strong style="font-size:16px">We keep everything.</strong><br><span class="muted">Everything you send with this key, and every reply, is stored. We read it to learn what people build. Don't send what you want kept from us.</span></div>
 <a class="button" href="${e(env.SITE_URL)}">Back to antiwork.com</a>`
   );
+}
+
+// What the key page shows for each provider: the model family, and the
+// variables a tool reads to reach it through the gateway.
+const SETUP = {
+  anthropic: {
+    label: "Claude",
+    base: "ANTHROPIC_BASE_URL",
+    path: "anthropic",
+    key: "ANTHROPIC_API_KEY",
+  },
+  openai: {
+    label: "GPT",
+    base: "OPENAI_BASE_URL",
+    path: "openai/v1",
+    key: "OPENAI_API_KEY",
+  },
+  google: {
+    label: "Gemini",
+    base: "GOOGLE_GEMINI_BASE_URL",
+    path: "google",
+    key: "GEMINI_API_KEY",
+  },
+  deepseek: {
+    label: "DeepSeek",
+    base: "DEEPSEEK_BASE_URL",
+    path: "deepseek",
+    key: "DEEPSEEK_API_KEY",
+  },
+};
+
+// The providers that have our key. The others answer 503, so the key page
+// does not show them.
+export function openProviders(env) {
+  return Object.keys(PROVIDERS).filter((name) => env[PROVIDERS[name].secret]);
+}
+
+function listOf(names) {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 export function isAdmin(uid, env) {
