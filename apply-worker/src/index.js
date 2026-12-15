@@ -11,6 +11,9 @@ const GUMROAD = "https://gumroad.com";
 const GUMROAD_API = "https://api.gumroad.com";
 // Earlier than Gumroad's first sale, so the summary covers every sale.
 const FIRST_DAY = "2011-01-01";
+import { gateway } from "./gateway.js";
+import { adminLog, adminPage, isAdmin, keyPage } from "./keys.js";
+
 const SESSION_SECONDS = 2 * 60 * 60;
 const MAX_PITCH = 5000;
 const MAX_LINK = 500;
@@ -216,8 +219,13 @@ async function start(request, env) {
   // paths they want, with neither picked for them.
   const open = openOptions(env);
   const jobs = open.includes("fulltime") && open.includes("hourly");
+  // "key" and "admin" are not applications: after the sign-in they show an
+  // accepted artist their key, and Antiwork the overview of the keys.
   const chosen =
-    open.includes(option) || (option === "job" && jobs)
+    option === "key" ||
+    option === "admin" ||
+    open.includes(option) ||
+    (option === "job" && jobs)
       ? option
       : open.includes("idea")
         ? "idea"
@@ -309,6 +317,41 @@ async function callback(request, env) {
       env,
       502
     );
+  }
+
+  const person = {
+    uid: String(profile.user_id),
+    name: profile.name || "",
+    email: profile.email || "",
+  };
+  if (payload.option === "key") {
+    return keyPage(request, person, env, ui);
+  }
+  if (payload.option === "admin") {
+    if (!isAdmin(person.uid, env)) {
+      return problem(
+        "Not found",
+        "There is nothing at this address.",
+        env,
+        404
+      );
+    }
+    const admin = await sign(
+      {
+        uid: person.uid,
+        admin: true,
+        exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS,
+      },
+      env.SESSION_SECRET
+    );
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: "/admin",
+        "set-cookie": `apply_admin=${admin}; Path=/admin; Max-Age=${SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`,
+        "cache-control": "no-store",
+      },
+    });
   }
 
   const minimum = Number(env.MIN_CENTS);
@@ -462,9 +505,35 @@ async function submit(request, env) {
   );
 }
 
+const ui = { page, problem, escapeHtml };
+
+// The overview of the keys, for the Gumroad accounts of ADMIN_GUMROAD_IDS.
+async function admin(request, env, pathname) {
+  const session = await verify(
+    cookie(request, "apply_admin"),
+    env.SESSION_SECRET
+  );
+  if (!session || !session.admin || !isAdmin(session.uid, env)) {
+    return Response.redirect(
+      `${new URL(request.url).origin}/start?option=admin`,
+      302
+    );
+  }
+  const log = pathname.match(/^\/admin\/log\/([\w-]+)$/);
+  if (log) return adminLog(log[1], env, ui);
+  if (pathname === "/admin") return adminPage(request, env, ui);
+  return problem("Not found", "There is nothing at this address.", env, 404);
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
+    // A call through an artist's key (src/gateway.js).
+    const proxied = await gateway(request, env, ctx);
+    if (proxied) return proxied;
+    if (request.method === "GET" && pathname.startsWith("/admin")) {
+      return admin(request, env, pathname);
+    }
     // HEAD (link checkers, `curl -I`) gets what GET gets on the two pages
     // that only redirect; the runtime drops the body.
     const read = request.method === "GET" || request.method === "HEAD";
