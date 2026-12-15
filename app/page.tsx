@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Font } from "@/app/components/Font";
+import { GumroadWordmark } from "@/app/components/GumroadWordmark";
 import { Memo } from "@/app/components/Memo";
 
 export const metadata: Metadata = {
@@ -51,7 +52,14 @@ export default function Home() {
         We fund art like startups: money to start, more when it works.
       </p>
 
-      <p className="mt-14">Sahil, Gianfranco and Ershad</p>
+      <a
+        href="https://gumroad.com"
+        className="mt-14 inline-flex text-fg no-underline"
+      >
+        <GumroadWordmark height={24} />
+      </a>
+
+      <p className="mt-5">Sahil, Gianfranco and Ershad</p>
 
       <p className="mt-1 text-[14px] text-muted">
         with 100+ Gumroad alumni and 7,000+ investors
