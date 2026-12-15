@@ -490,16 +490,64 @@ test("a reply that failed is stored and costs nothing, and counting tokens is fr
   assert.equal((await row(env, "SELECT spent_micro FROM keys")).spent_micro, 0);
 });
 
-test("a reply that went well with no token count shows as not priced", async () => {
+test("a reply that went well with no token count is charged by its size, and shows as not priced", async () => {
   const env = makeEnv();
   const key = await withKey(env);
   upstream({ choices: [] });
+  const body = JSON.stringify({ model: "gpt-6-luna", messages: [] });
   await call(env, "/openai/v1/chat/completions", {
     method: "POST",
     headers: { authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: "gpt-6-luna", messages: [] }),
+    body,
   });
-  assert.equal((await row(env, "SELECT priced FROM requests")).priced, 0);
+  const kept = await row(env, "SELECT * FROM requests");
+  assert.equal(kept.priced, 0);
+  // Two bytes for a token, at the output price of $0.50 for a million.
+  const tokens = Math.ceil((body.length + '{"choices":[]}'.length) / 2);
+  assert.equal(kept.cost_micro, Math.ceil(tokens * 0.5));
+  assert.equal(
+    (await row(env, "SELECT spent_micro FROM keys")).spent_micro,
+    kept.cost_micro
+  );
+});
+
+test("a reply longer than the log keeps is still charged by its token count", async () => {
+  const env = makeEnv();
+  const key = await withKey(env);
+  // A stream of 9 MB of chunks, with the count in its last line.
+  const chunk = `data: {"choices":[{"delta":{"content":"${"x".repeat(1000)}"}}]}\n\n`;
+  upstream(
+    chunk.repeat(9000) +
+      'data: {"choices":[],"usage":{"prompt_tokens":1000,"completion_tokens":1000}}\n\ndata: [DONE]\n\n',
+    { type: "text/event-stream" }
+  );
+  await call(env, "/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model: "gpt-6.1-terra",
+      stream: true,
+      messages: [],
+    }),
+  });
+  let kept = await row(env, "SELECT * FROM requests");
+  assert.equal(kept.cost_micro, 6000);
+  assert.equal(kept.priced, 1);
+  assert.equal(JSON.parse(env.LOGS.objects.get(kept.log)).reply_cut, true);
+
+  // One JSON reply of 9 MB, with the count at its end.
+  await env.DB.prepare("DELETE FROM requests").run();
+  upstream(
+    `{"content":[{"type":"text","text":"${"y".repeat(9_000_000)}"}],"usage":{"input_tokens":1000,"output_tokens":500}}`
+  );
+  await call(env, "/anthropic/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key },
+    body: JSON.stringify({ model: "claude-sonnet-5-5", messages: [] }),
+  });
+  kept = await row(env, "SELECT * FROM requests");
+  assert.equal(kept.cost_micro, 7000);
+  assert.equal(kept.priced, 1);
 });
 
 // The Gumroad sign-in of the Worker, then GitHub's list of accepted issues.
@@ -546,9 +594,10 @@ const application = (uid, labels) => ({
 
 test("an accepted artist sees their key and that we keep everything; others get none", async () => {
   const env = makeEnv();
-  const none = await signInAs(env, "key", {
-    issues: [application("someone_else", ["accepted"])],
-  });
+  // Another artist's accepted pitch that quotes this one's ID gives no key.
+  const quoting = application("someone_else", ["accepted"]);
+  quoting.body += "\n\n> **Gumroad user ID:** `u_1`";
+  const none = await signInAs(env, "key", { issues: [quoting] });
   assert.match(await none.text(), /No key yet\./);
   assert.equal(await row(env, "SELECT * FROM keys"), null);
 

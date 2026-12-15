@@ -227,6 +227,19 @@ function presented(request, url) {
 // The tokens of one reply, in one shape for the four providers: `input` is the
 // input that was not read from a cache.
 export function usageOf(provider, text, stream) {
+  const reader = usageReader(provider);
+  if (stream) {
+    for (const line of text.split("\n")) reader.line(line);
+  }
+  if (!reader.usage()) reader.parse(text);
+  if (!reader.usage()) reader.tail(text);
+  return reader.usage();
+}
+
+// Reads the tokens out of a reply piece by piece, so a reply of any length is
+// counted: `line` takes one line of a stream, `parse` a whole JSON reply, and
+// `tail` finds the count in the end of a reply that could not be read whole.
+export function usageReader(provider) {
   const usage = {
     input: 0,
     output: 0,
@@ -289,15 +302,29 @@ export function usageOf(provider, text, stream) {
       // Not JSON: a keep-alive line or "[DONE]".
     }
   };
-  if (stream) {
-    for (const line of text.split("\n")) {
-      if (line.startsWith("data:")) parse(line.slice(5).trim());
+  // The last `"usage": {...}` or `"usageMetadata": {...}` of the text.
+  const tail = (text) => {
+    const name = provider === "google" ? "usageMetadata" : "usage";
+    const at = text.lastIndexOf(`"${name}"`);
+    const open = at < 0 ? -1 : text.indexOf("{", at);
+    if (open < 0) return;
+    let depth = 0;
+    for (let i = open; i < text.length; i += 1) {
+      if (text[i] === "{") depth += 1;
+      else if (text[i] === "}" && --depth === 0) {
+        parse(`{"${name}":${text.slice(open, i + 1)}}`);
+        return;
+      }
     }
-    if (!found) parse(text);
-  } else {
-    parse(text);
-  }
-  return found ? usage : null;
+  };
+  return {
+    line: (line) => {
+      if (line.startsWith("data:")) parse(line.slice(5).trim());
+    },
+    parse,
+    tail,
+    usage: () => (found ? usage : null),
+  };
 }
 
 // The price of a model: the longest listed name that its name starts with. A
@@ -388,34 +415,71 @@ export function firstWords(body) {
   return texts.join(" ").replace(/\s+/g, " ").trim().slice(0, 240);
 }
 
-async function readCapped(stream) {
-  const reader = stream.getReader();
+// Reads a reply to its end. The copy for the log stops at MAX_LOGGED, and the
+// tokens are counted from all of it: line by line for a stream, and from the
+// kept end of a reply that was too long to keep whole.
+const TAIL = 256 * 1024;
+async function readReply(body, provider, stream) {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
+  const tokens = usageReader(provider);
   let text = "";
+  let end = "";
+  let rest = "";
+  let bytes = 0;
   let cut = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    if (text.length < MAX_LOGGED)
-      text += decoder.decode(value, { stream: true });
-    else cut = true;
+    bytes += value.byteLength;
+    const piece = decoder.decode(value, { stream: true });
+    const room = MAX_LOGGED - text.length;
+    if (piece.length > room) cut = true;
+    if (room > 0) text += piece.slice(0, room);
+    end = (end + piece).slice(-TAIL);
+    if (stream) {
+      const lines = (rest + piece).split("\n");
+      rest = lines.pop();
+      // A line that never ends is not a line of a stream.
+      if (rest.length > TAIL) rest = "";
+      lines.forEach(tokens.line);
+    }
   }
-  return { text, cut };
+  if (stream && rest) tokens.line(rest);
+  if (!tokens.usage() && !cut) tokens.parse(text);
+  if (!tokens.usage()) tokens.tail(end);
+  return { text, cut, bytes, usage: tokens.usage() };
+}
+
+// What a reply with no token count is charged: its bytes and the request's,
+// two bytes for a token, at the output price. That is more than it cost, so a
+// call is never free because its count could not be read.
+function guessed(entry, requestBytes, replyBytes) {
+  const tokens = Math.ceil((requestBytes + replyBytes) / 2);
+  const cost = costOf(
+    entry.provider,
+    entry.model,
+    { input: 0, output: tokens, cache_read: 0, cache_write: 0 },
+    entry.at,
+    entry.times
+  );
+  return { micro: cost.micro, listed: false };
 }
 
 async function record(env, db, entry, requestText, replyStream) {
-  const { text, cut } = replyStream
-    ? await readCapped(replyStream)
-    : { text: "", cut: false };
+  const reply = await readReply(replyStream, entry.provider, entry.stream);
+  const { text, cut } = reply;
   const ok = entry.status >= 200 && entry.status < 300;
-  const usage = ok ? usageOf(entry.provider, text, entry.stream) : null;
-  const cost =
-    usage && !entry.free
+  const usage = ok ? reply.usage : null;
+  let cost = { micro: 0, listed: true };
+  if (ok && !entry.free) {
+    cost = usage
       ? costOf(entry.provider, entry.model, usage, entry.at, entry.times)
-      : { micro: 0, listed: true };
-  // A reply that went well with no token count is kept as not priced, so it
-  // shows in the overview.
-  const priced = cost.listed && (usage || !ok || entry.free) ? 1 : 0;
+      : guessed(entry, requestText.length, reply.bytes);
+  }
+  // A call that was not priced from the list and its own token count (a model
+  // that is not listed, or a reply with no count) shows so in the overview.
+  const priced = cost.listed ? 1 : 0;
   const day = new Date(entry.at).toISOString().slice(0, 10);
   const log = `${entry.uid}/${day}/${entry.id}.json`;
   let requestBody = requestText;
