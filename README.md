@@ -12,7 +12,7 @@ Every push to `main` builds the static site (`next build` writes `out/`) and pub
 
 ## Applying
 
-The memo's "Apply with Gumroad" flow runs on a small Cloudflare Worker in `apply-worker/`, served at apply.antiwork.com. It signs the applicant in with Gumroad, checks that their lifetime sales after refunds are over $10,000, and files each submission as an issue in `antiwork/artist-applications`, labelled `studio-full-time`, `studio-hourly` or `fund-own-idea`. `OPEN_OPTIONS` in `apply-worker/wrangler.jsonc` names the options that take applications; for now the two jobs (`fulltime`, `hourly`) are open and the grant (`idea`) is closed. The page is `app/page.tsx`.
+The memo's "Apply with Gumroad" flow runs on a small Cloudflare Worker in `apply-worker/`, served at apply.antiwork.com. It signs the applicant in with Gumroad, checks that their lifetime sales after refunds are over $1,000, and files each submission as an issue in `antiwork/artist-applications`, labelled `studio-full-time`, `studio-hourly` or `fund-own-idea`. `OPEN_OPTIONS` in `apply-worker/wrangler.jsonc` names the options that take applications; for now the two jobs (`fulltime`, `hourly`) are open and the grant (`idea`) is closed. The page is `app/page.tsx`.
 
 Run its tests with `node --test` inside `apply-worker/`. A push to `main` that touches it deploys it (`.github/workflows/apply-worker.yml`), once these repository secrets exist:
 

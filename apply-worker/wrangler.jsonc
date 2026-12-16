@@ -10,8 +10,8 @@
     "SITE_URL": "https://antiwork.com",
     // Where submissions are filed, one GitHub issue each.
     "GITHUB_REPO": "antiwork/artist-applications",
-    // $10,000 of lifetime Gumroad sales, net of refunds.
-    "MIN_CENTS": "1000000",
+    // $1,000 of lifetime Gumroad sales, net of refunds.
+    "MIN_CENTS": "100000",
     // The options that take applications now (keys of OPTIONS in src/index.js).
     // The two jobs are open. The grant ("idea") is closed.
     "OPEN_OPTIONS": "hourly",
