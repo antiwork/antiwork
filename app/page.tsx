@@ -5,41 +5,11 @@ import { GumroadWordmark } from "@/app/components/GumroadWordmark";
 export const metadata: Metadata = {
   title: "Antiwork — hiring Gumroad creators",
   description:
-    "$50 an hour, up to 35 hours a week. For creators who have made over $10,000 on Gumroad.",
+    "Antiwork is a remote, part-time-only video game studio by the founder of Gumroad, hiring Gumroad creators to make games, films and more.",
 };
 
 // The Worker in apply-worker/: Gumroad sign-in, the $10K check and the form.
 const APPLY_URL = "https://apply.antiwork.com/start?option=hourly";
-
-const GET = [
-  <>
-    <strong>$50 an hour</strong>.
-  </>,
-  <>Up to 35 hours a week, remote.</>,
-  <>
-    For creators who have made over <strong>$10,000</strong> on Gumroad.
-  </>,
-];
-
-const FAQ: [string, string][] = [
-  [
-    "What is the work?",
-    "Antiwork Studios is making a game. You'd make the art for it.",
-  ],
-  [
-    "What does it pay?",
-    "$50 an hour, up to 35 hours a week. It's hourly work, remote.",
-  ],
-  [
-    "Who can apply?",
-    "Creators who have made over $10,000 on Gumroad. You sign in with Gumroad, so we can see that.",
-  ],
-  [
-    "How do I apply?",
-    "Sign in with Gumroad and tell us about your work. That's the whole form.",
-  ],
-  ["Why?", "Gumroad is by and for creators. So is this."],
-];
 
 export default function Home() {
   return (
@@ -55,14 +25,13 @@ export default function Home() {
       </div>
 
       <h1 className="mt-10 text-[20px] font-bold leading-[1.5] text-fg">
-        Antiwork — hiring Gumroad creators
+        Antiwork is a remote, part-time-only video game studio by the founder of
+        Gumroad, hiring Gumroad creators to make games, films and more.
       </h1>
 
-      <ul className="mt-5 list-disc space-y-1 pl-5 text-[18px]">
-        {GET.map((item, i) => (
-          <li key={i}>{item}</li>
-        ))}
-      </ul>
+      <p className="mt-5 text-[18px]">
+        Apply with Gumroad, so we can see your work.
+      </p>
 
       <a
         id="job"
@@ -77,32 +46,17 @@ export default function Home() {
         Apply with Gumroad →
       </a>
 
-      <h2 className="mt-16 border-t border-pill-border pt-6 text-[20px] font-bold text-fg">
-        FAQ
-      </h2>
+      <p className="mt-8 text-[15px]">
+        $50 an hour. For creators who have made over $10,000 on Gumroad.
+      </p>
 
-      <dl className="mt-5 space-y-6">
-        {FAQ.map(([question, answer]) => (
-          <div key={question}>
-            <dt className="font-bold text-fg">{question}</dt>
-            <dd className="m-0 mt-1 text-fg">{answer}</dd>
-          </div>
-        ))}
-        <div>
-          <dt className="font-bold text-fg">Who is behind this?</dt>
-          <dd className="m-0 mt-3 text-fg">
-            <a
-              href="https://gumroad.com"
-              className="inline-flex text-fg no-underline"
-            >
-              <GumroadWordmark height={22} />
-            </a>
-            <span className="mt-2 block">
-              Gumroad, Inc., with 100+ alumni and 7,000+ investors.
-            </span>
-          </dd>
-        </div>
-      </dl>
+      <a
+        href="https://gumroad.com"
+        aria-label="Gumroad"
+        className="mt-16 flex text-fg no-underline"
+      >
+        <GumroadWordmark height={22} />
+      </a>
 
       <a
         href="#"
