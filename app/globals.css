@@ -6,6 +6,13 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Allo by Josh Puckett, SIL Open Font License (public/fonts/Allo-OFL.txt). */
+@font-face {
+  font-family: Allo;
+  src: url(/fonts/Allo-Regular.woff2) format("woff2");
+  font-display: swap;
+}
+
 /* ----------------------------------------------------------------------------
    Theme tokens. The homepage reads these via inline styles (var(--token)).
    Dark mode follows the visitor's system preference automatically.
