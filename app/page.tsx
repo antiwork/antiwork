@@ -5,7 +5,7 @@ import { GumroadWordmark } from "@/app/components/GumroadWordmark";
 export const metadata: Metadata = {
   title: "Antiwork — hiring Gumroad creators",
   description:
-    "Antiwork is a remote video game studio from the founder of Gumroad. We hire Gumroad creators to make games, films and more. Part-time, $50 an hour.",
+    "Antiwork is a remote-friendly video game studio from the founder of Gumroad. We hire Gumroad creators to make games, films and more. Part-time, $50 an hour.",
 };
 
 // The Worker in apply-worker/: Gumroad sign-in, the $1,000 check and the form.
@@ -38,8 +38,8 @@ export default function Home() {
       </div>
 
       <p className="mt-12">
-        Antiwork is a remote video game studio from the founder of Gumroad. We
-        hire Gumroad creators to make games, films and more.
+        Antiwork is a remote-friendly video game studio from the founder of
+        Gumroad. We hire Gumroad creators to make games, films and more.
       </p>
 
       <p className="mt-4">
