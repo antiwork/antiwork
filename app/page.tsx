@@ -43,8 +43,9 @@ export default function Home() {
       </p>
 
       <p className="mt-4">
-        The work is part-time and pays $50 an hour. To apply, you need to have
-        made over $1,000 on Gumroad.
+        The work is part-time and pays $50 an hour. That&apos;s $104K a year if
+        it were full-time. To apply, you need to have made over $1,000 on
+        Gumroad.
       </p>
 
       <p className="mt-4">
