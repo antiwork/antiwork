@@ -5,21 +5,17 @@ import { GumroadWordmark } from "@/app/components/GumroadWordmark";
 export const metadata: Metadata = {
   title: "Antiwork — hiring Gumroad creators",
   description:
-    "$50 an hour, or full time at $88,000 a year with 20% time on your own work. For creators who have made over $10,000 on Gumroad.",
+    "$50 an hour, up to 35 hours a week. For creators who have made over $10,000 on Gumroad.",
 };
 
-// The Worker in apply-worker/: Gumroad sign-in, the $10K check and the form,
-// which asks which of the two jobs.
-const APPLY_URL = "https://apply.antiwork.com/start?option=job";
+// The Worker in apply-worker/: Gumroad sign-in, the $10K check and the form.
+const APPLY_URL = "https://apply.antiwork.com/start?option=hourly";
 
 const GET = [
   <>
-    <strong>$50 an hour</strong>, up to 35 hours a week.
+    <strong>$50 an hour</strong>.
   </>,
-  <>
-    Or full time: <strong>$88,000 a year</strong>, with 20% time on your own
-    work.
-  </>,
+  <>Up to 35 hours a week, remote.</>,
   <>
     For creators who have made over <strong>$10,000</strong> on Gumroad.
   </>,
@@ -31,12 +27,8 @@ const FAQ: [string, string][] = [
     "Antiwork Studios is making a game. You'd make the art for it.",
   ],
   [
-    "What are the two options?",
-    "Hourly: $50 an hour, up to 35 hours a week. Full time: $88,000 a year, remote, 35 hours a week, no healthcare.",
-  ],
-  [
-    "What is 20% time?",
-    "Full time, Wednesday is for your own work. We want you to use it. You'd have to be very self-motivated.",
+    "What does it pay?",
+    "$50 an hour, up to 35 hours a week. It's hourly work, remote.",
   ],
   [
     "Who can apply?",
@@ -44,7 +36,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "How do I apply?",
-    "Sign in with Gumroad, pick an option and tell us about your work. That's the whole form.",
+    "Sign in with Gumroad and tell us about your work. That's the whole form.",
   ],
   ["Why?", "Gumroad is by and for creators. So is this."],
 ];

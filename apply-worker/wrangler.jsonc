@@ -14,7 +14,7 @@
     "MIN_CENTS": "1000000",
     // The options that take applications now (keys of OPTIONS in src/index.js).
     // The two jobs are open. The grant ("idea") is closed.
-    "OPEN_OPTIONS": "fulltime,hourly",
+    "OPEN_OPTIONS": "hourly",
     // ADMIN_GUMROAD_IDS, the Gumroad user IDs (comma list) that may open
     // /admin, is a Worker secret from the repository secret
     // APPLY_ADMIN_GUMROAD_IDS, so the IDs stay out of this public repo.
