@@ -5,7 +5,7 @@ import { GumroadWordmark } from "@/app/components/GumroadWordmark";
 export const metadata: Metadata = {
   title: "Antiwork — hiring Gumroad creators",
   description:
-    "Antiwork is a remote-friendly video game development studio from Gumroad. We hire Gumroad creators to make art. Part-time, $50 an hour.",
+    "Antiwork is a remote-friendly video game development studio from Gumroad. We hire Gumroad creators to make art. We pay $50 an hour.",
 };
 
 // The Worker in apply-worker/: Gumroad sign-in, the $1,000 check and the form.
@@ -43,8 +43,7 @@ export default function Home() {
       </p>
 
       <p className="mt-4">
-        The work is part-time and pays $50 an hour. That&apos;s $104K a year if
-        it were full-time. To apply, you need to have made over $1,000 on
+        We pay $50 an hour. To apply, you need to have made over $1,000 on
         Gumroad.
       </p>
 
