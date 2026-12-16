@@ -14,30 +14,13 @@ const APPLY_URL = "https://apply.antiwork.com/start?option=hourly";
 export default function Home() {
   return (
     <main
-      className="mx-auto max-w-[640px] px-6 pb-16 pt-8 text-[18px] leading-[1.5] text-fg"
+      className="mx-auto flex min-h-[100dvh] max-w-[640px] flex-col px-6 pb-8 pt-8 text-[18px] leading-[1.5] text-fg"
       style={{ fontFamily: "Allo, sans-serif" }}
     >
-      <div id="top" className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <Font text="W" color="var(--fg)" size={28} />
-          <span
-            className="text-[40px] font-bold leading-none text-fg"
-            style={{ fontFamily: "Helvetica, Arial, sans-serif" }}
-          >
-            Antiwork
-          </span>
-        </div>
-        <a
-          id="job"
-          href={APPLY_URL}
-          className="inline-flex items-center rounded-full px-5 py-2 text-[16px] no-underline"
-          style={{ background: "var(--fg)", color: "var(--bg)" }}
-        >
-          Apply
-        </a>
-      </div>
-
-      <p className="mt-12">
+      <p id="top">
+        <span className="mr-[5px] inline-flex align-baseline">
+          <Font text="W" color="var(--fg)" size={13} />
+        </span>
         Antiwork is a remote-friendly video game development studio from
         Gumroad. We hire Gumroad creators to make art.
       </p>
@@ -47,7 +30,10 @@ export default function Home() {
         Gumroad.
       </p>
 
-      <p className="mt-4">
+      <p className="mt-4 flex gap-5">
+        <a id="job" href={APPLY_URL} className="text-fg underline">
+          Apply
+        </a>
         <a href="mailto:sahil.lavingia@gmail.com" className="text-fg underline">
           Questions?
         </a>
@@ -56,7 +42,7 @@ export default function Home() {
       <a
         href="https://gumroad.com"
         aria-label="Gumroad"
-        className="mt-16 flex border-t border-pill-border pt-6 text-fg no-underline"
+        className="mt-auto flex pt-16 text-fg no-underline"
       >
         <GumroadWordmark height={22} />
       </a>
