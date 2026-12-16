@@ -370,3 +370,25 @@ test("with the two jobs open and the grant closed, a grant link asks which job",
     delete env.OPEN_OPTIONS;
   }
 });
+
+test("with only hourly open, every link lands on it and full time cannot be sent", async () => {
+  env.OPEN_OPTIONS = "hourly";
+  try {
+    for (const link of ["job", "hourly", "idea", "fulltime"]) {
+      fake();
+      const { response, state } = await signIn(link);
+      assert.equal((await verify(state, env.SESSION_SECRET)).option, "hourly");
+      const html = await response.text();
+      assert.match(html, /<input type="hidden" name="option" value="hourly">/);
+      assert.doesNotMatch(html, /Which option|full-time job|20% time/);
+      if (link !== "fulltime") continue;
+      const session = html.match(/name="session" value="([^"]+)"/)[1];
+      assert.equal(
+        (await post({ session, option: "fulltime", pitch: "hi" })).status,
+        400
+      );
+    }
+  } finally {
+    delete env.OPEN_OPTIONS;
+  }
+});
