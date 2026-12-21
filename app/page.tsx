@@ -25,11 +25,8 @@ export default function Home() {
           <Font text="W" color="var(--fg)" size={13} />
         </span>
         <strong className="font-bold">Antiwork</strong> gives token grants to
-        Gumroad creators.
-      </p>
-
-      <p className="mt-4">
-        To apply, you need to have made over $1,000 on Gumroad.
+        Gumroad creators. To apply, you need to have made over $1,000 on
+        Gumroad.
       </p>
 
       <p className="mt-4">
