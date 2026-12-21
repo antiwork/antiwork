@@ -40,6 +40,11 @@
     "GITHUB_REPO": "antiwork/artist-applications",
     // $1,000 of lifetime Gumroad sales, net of refunds.
     "MIN_CENTS": "100000",
+    // What an accepted creator's grant comes to each month, in dollars: their
+    // Claude and ChatGPT seats plus the extra usage allowed on them. The seats
+    // and limits themselves are set in Claude and ChatGPT ("Grants" in the
+    // README); this is the number their grant page states.
+    "GRANT_MONTHLY_DOLLARS": "2000",
     // The options that take applications now (keys of OPTIONS in
     // worker/index.js). The token grant ("idea") is open. The two jobs are
     // closed.

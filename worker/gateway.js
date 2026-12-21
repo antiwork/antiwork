@@ -103,11 +103,12 @@ export async function store(env) {
   return env.DB;
 }
 
-// What an accepted application gives: the limit of the key in dollars, from
-// the labels of its issue. No "accepted" label, no key.
+// The limit of an application's key in dollars, from the labels of its issue.
+// A grant is accounts (see keys.js); a key is for the few who build with the
+// API, so it takes two labels: "accepted" and "key".
 export function limitFor(labels) {
   const names = labels.map((label) => (label.name || label).toLowerCase());
-  if (!names.includes("accepted")) return 0;
+  if (!names.includes("accepted") || !names.includes("key")) return 0;
   if (names.includes("stage-1m")) return 1_000_000;
   return 10_000;
 }
@@ -139,7 +140,13 @@ export async function acceptedIssue(uid, env) {
           .some((row) => row.trim() === line)
     );
     if (mine) {
-      return { number: mine.number, limit: limitFor(mine.labels || []) };
+      // The address the apply form wrote down, which is where we invite them.
+      const email = String(mine.body).match(/^\*\*Email:\*\* `([^`\n]+)`\s*$/m);
+      return {
+        number: mine.number,
+        limit: limitFor(mine.labels || []),
+        email: email ? email[1] : "",
+      };
     }
     if (issues.length < 100) return null;
   }

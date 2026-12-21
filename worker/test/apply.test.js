@@ -123,7 +123,7 @@ test("start sends the applicant to Gumroad with a signed state", async () => {
 });
 
 test("a slash at the end of an address makes no difference", async () => {
-  for (const path of ["/apply/", "/key/", "/start/"]) {
+  for (const path of ["/apply/", "/grant/", "/start/"]) {
     const response = await worker.fetch(new Request(`${ORIGIN}${path}`), env);
     assert.equal(response.status, 302, path);
     assert.match(response.headers.get("location"), /^https:\/\/gumroad\.com\//);
@@ -171,7 +171,7 @@ test("a seller over $10K gets the form, with the option they picked", async () =
     html,
     /I want a full-time job at Antiwork Studios <span class="muted">· \$88K a year, remote, 35 hours a week, 20% time on your own game</
   );
-  assert.match(html, /\$10K in tokens to build it/);
+  assert.match(html, /up to \$2,000 a month of Claude and Codex to build it/);
   assert.ok(!html.includes("<b>"), "the seller's name is escaped");
   const token = calls.find((call) => call.url.endsWith("/oauth/token"));
   assert.equal(token.init.body.get("client_secret"), "client-secret");
@@ -648,25 +648,27 @@ test("the old addresses of apply.antiwork.com still work, start to finish", asyn
     });
     assert.equal(sent.status, 303);
     assert.equal(calls.filter((c) => c.url.includes("github")).length, 1);
-    // The old link to an artist's key.
+    // The old link to an artist's key is the way to their grant.
     const key = await visit("/start?option=key");
     const payload = await verify(
       new URL(key.headers.get("location")).searchParams.get("state"),
       env.SESSION_SECRET
     );
-    assert.equal(payload.option, "key");
+    assert.equal(payload.option, "grant");
   } finally {
     delete env.OPEN_OPTIONS;
   }
 });
 
-test("/key signs an artist in for their key", async () => {
-  const response = await worker.fetch(new Request(`${ORIGIN}/key`), env);
-  assert.equal(response.status, 302);
-  const state = new URL(response.headers.get("location")).searchParams.get(
-    "state"
-  );
-  assert.equal((await verify(state, env.SESSION_SECRET)).option, "key");
+test("/grant signs a creator in for their grant, and so does the old /key", async () => {
+  for (const path of ["/grant", "/key", "/apply?option=grant"]) {
+    const response = await worker.fetch(new Request(`${ORIGIN}${path}`), env);
+    assert.equal(response.status, 302, path);
+    const state = new URL(response.headers.get("location")).searchParams.get(
+      "state"
+    );
+    assert.equal((await verify(state, env.SESSION_SECRET)).option, "grant");
+  }
 });
 
 test("a spent sign-in can't be reloaded into Gumroad: the state is cleared", async () => {

@@ -106,17 +106,17 @@ const row = (env, sql, ...args) =>
     .bind(...args)
     .first();
 
-test("the labels of an application set the limit of its key", () => {
+test("a key takes two labels, accepted and key, and they set its limit", () => {
   assert.equal(limitFor([{ name: "fund-own-idea" }]), 0);
+  // Accepted alone is a grant of accounts, with no key.
+  assert.equal(limitFor([{ name: "fund-own-idea" }, { name: "accepted" }]), 0);
+  assert.equal(limitFor([{ name: "key" }]), 0);
+  assert.equal(limitFor([{ name: "accepted" }, { name: "Key" }]), 10_000);
   assert.equal(
-    limitFor([{ name: "fund-own-idea" }, { name: "accepted" }]),
-    10_000
-  );
-  assert.equal(
-    limitFor([{ name: "Accepted" }, { name: "stage-1m" }]),
+    limitFor([{ name: "Accepted" }, { name: "key" }, { name: "stage-1m" }]),
     1_000_000
   );
-  assert.equal(limitFor([{ name: "stage-1m" }]), 0);
+  assert.equal(limitFor([{ name: "stage-1m" }, { name: "key" }]), 0);
 });
 
 test("a key is the same each time it is made, and differs by artist and version", async () => {
@@ -703,26 +703,70 @@ async function signInAs(env, option, { uid = "u_1", issues = [] } = {}) {
   );
 }
 
-const application = (uid, labels) => ({
+const application = (uid, labels, email = "ada@example.com") => ({
   number: 12,
-  body: `**Gumroad user ID:** \`${uid}\`\n\n## Pitch`,
+  body: `**Gumroad user ID:** \`${uid}\`\n**Email:** \`${email}\`\n\n## Pitch`,
   labels: labels.map((name) => ({ name })),
 });
 
-test("an accepted artist sees their key and that we keep everything; others get none", async () => {
+test("a grant is accounts: an accepted creator sees Claude, Codex, the extra and the training, and no key", async () => {
   const env = makeEnv();
-  // Another artist's accepted pitch that quotes this one's ID gives no key.
-  const quoting = application("someone_else", ["accepted"]);
+  const nothing = await signInAs(env, "grant", { issues: [] });
+  assert.equal(nothing.status, 200);
+  assert.match(await nothing.text(), /Nothing yet\./);
+
+  const page = await signInAs(env, "grant", {
+    issues: [application("u_1", ["accepted"], "invited@example.com")],
+  });
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /You're in, Ada\./);
+  assert.match(html, /up to \$2,000 of AI a month/);
+  // The invites go to the address on their application, not a newer one.
+  assert.match(html, /We invite invited@example\.com to our Claude team/);
+  assert.match(html, /<strong>Codex\.<\/strong>/);
+  assert.match(html, /<strong>More when you run out\.<\/strong>/);
+  assert.match(html, /<strong>Training\.<\/strong> A session every week/);
+  assert.doesNotMatch(html, /aw_|API|BASE_URL|The key/);
+  assert.equal(await row(env, "SELECT * FROM keys"), null);
+
+  // The amount is the app's setting.
+  const more = await signInAs(
+    { ...env, GRANT_MONTHLY_DOLLARS: "3500" },
+    "grant",
+    { issues: [application("u_1", ["accepted"])] }
+  );
+  assert.match(await more.text(), /up to \$3,500 a month in all/);
+});
+
+test("the grant page needs no key store, and the old /key link shows it too", async () => {
+  const env = makeEnv();
+  delete env.DB;
+  delete env.LOGS;
+  for (const option of ["grant", "key"]) {
+    const page = await signInAs(env, option, {
+      issues: [application("u_1", ["accepted"])],
+    });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /<strong>Claude\.<\/strong>/);
+  }
+});
+
+test("with the key label too, a creator also sees their key and that we keep everything", async () => {
+  const env = makeEnv();
+  // Another artist's accepted pitch that quotes this one's ID gives nothing.
+  const quoting = application("someone_else", ["accepted", "key"]);
   quoting.body += "\n\n> **Gumroad user ID:** `u_1`";
   const none = await signInAs(env, "key", { issues: [quoting] });
-  assert.match(await none.text(), /No key yet\./);
+  assert.match(await none.text(), /Nothing yet\./);
   assert.equal(await row(env, "SELECT * FROM keys"), null);
 
   const yes = await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted"])],
+    issues: [application("u_1", ["accepted", "key"])],
   });
   const html = await yes.text();
   const key = await keyFor("u_1", 1, env.SESSION_SECRET);
+  assert.match(html, /<strong>Claude\.<\/strong>/);
   assert.ok(html.includes(key));
   assert.match(html, /\$10,000/);
   assert.match(
@@ -736,7 +780,7 @@ test("an accepted artist sees their key and that we keep everything; others get 
 
   // The next stage raises the limit of the same key.
   const more = await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted", "stage-1m"])],
+    issues: [application("u_1", ["accepted", "key", "stage-1m"])],
   });
   assert.ok((await more.text()).includes(key));
   assert.equal(
@@ -744,7 +788,26 @@ test("an accepted artist sees their key and that we keep everything; others get 
     1_000_000 * 1_000_000
   );
 
-  // Without the label the key stops.
+  // Without the key label the key stops, and the accounts stay.
+  const accounts = await signInAs(env, "key", {
+    issues: [application("u_1", ["accepted"])],
+  });
+  const left = await accounts.text();
+  assert.match(left, /<strong>Claude\.<\/strong>/);
+  assert.ok(!left.includes(key));
+  assert.notEqual(
+    (await row(env, "SELECT revoked_at FROM keys")).revoked_at,
+    null
+  );
+
+  // The label back brings the same key back; no longer accepted stops it.
+  await signInAs(env, "key", {
+    issues: [application("u_1", ["accepted", "key"])],
+  });
+  assert.equal(
+    (await row(env, "SELECT revoked_at FROM keys")).revoked_at,
+    null
+  );
   await signInAs(env, "key", { issues: [] });
   assert.notEqual(
     (await row(env, "SELECT revoked_at FROM keys")).revoked_at,
@@ -752,26 +815,30 @@ test("an accepted artist sees their key and that we keep everything; others get 
   );
 });
 
-test("the key page lists only the providers that have our key", async () => {
+test("the key lists only the providers that have our key", async () => {
   const env = makeEnv();
   delete env.GOOGLE_API_KEY;
   delete env.DEEPSEEK_API_KEY;
   const page = await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted"])],
+    issues: [application("u_1", ["accepted", "key"])],
   });
   const html = await page.text();
-  assert.match(html, /of credits for Claude and GPT\./);
+  assert.match(html, /of credits on your key, for Claude and GPT\./);
   assert.match(html, /ANTHROPIC_BASE_URL=/);
   assert.match(html, /OPENAI_BASE_URL=/);
   assert.doesNotMatch(html, /GEMINI|DEEPSEEK|Gemini|DeepSeek/);
 
+  // With no provider open there is no key to show yet; the accounts are.
   delete env.ANTHROPIC_API_KEY;
   delete env.OPENAI_API_KEY;
   const closed = await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted"])],
+    issues: [application("u_1", ["accepted", "key"])],
   });
-  assert.equal(closed.status, 503);
-  assert.match(await closed.text(), /Keys are not open yet/);
+  const waiting = await closed.text();
+  assert.equal(closed.status, 200);
+  assert.match(waiting, /Keys are not open yet/);
+  assert.match(waiting, /<strong>Claude\.<\/strong>/);
+  assert.doesNotMatch(waiting, /aw_/);
 });
 
 test("the overview is for the listed accounts only, and shows the calls with their words", async () => {
@@ -863,13 +930,13 @@ test("a label taken off stops the key at the next look, and a new stage raises i
       .run();
 
   // A fresh look asks GitHub nothing.
-  let calls = github(["accepted"]);
+  let calls = github(["accepted", "key"]);
   assert.equal((await post()).response.status, 200);
   assert.ok(!calls.some((url) => url.includes("api.github.com")));
 
   // After five minutes it looks at the issue of the key, and takes the new stage.
   await old(6);
-  calls = github(["accepted", "stage-1m"]);
+  calls = github(["accepted", "key", "stage-1m"]);
   assert.equal((await post()).response.status, 200);
   assert.ok(
     calls.includes(
@@ -890,8 +957,8 @@ test("a label taken off stops the key at the next look, and a new stage raises i
   assert.equal((await post()).response.status, 503);
   assert.ok(!calls.includes("https://api.deepseek.com/chat/completions"));
 
-  // The label is gone: the key stops, with no visit of the artist.
-  calls = github(["fund-own-idea"]);
+  // The key label is gone: the key stops, with no visit of the artist.
+  calls = github(["accepted"]);
   assert.equal((await post()).response.status, 401);
   assert.ok(!calls.includes("https://api.deepseek.com/chat/completions"));
   assert.notEqual(
@@ -901,7 +968,7 @@ test("a label taken off stops the key at the next look, and a new stage raises i
 
   // Put back, it works again.
   await old(6);
-  github(["accepted"]);
+  github(["accepted", "key"]);
   assert.equal((await post()).response.status, 200);
   assert.equal(typeof fresh, "function");
 });

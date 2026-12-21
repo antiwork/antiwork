@@ -38,12 +38,32 @@ Gumroad sends people back to the one redirect URI that its OAuth application has
 
 Run the tests with `pnpm test`.
 
+## Grants
+
+A grant is up to $2,000 of AI a month for an accepted creator, and it is all accounts, so there is nothing for them to set up:
+
+- **Claude.** A seat on our Claude Team plan.
+- **Codex.** A seat on our ChatGPT Business workspace, which Codex comes with.
+- **More when they run out.** Both plans let a member keep working past their seat's limit on credits, up to a monthly limit. Those limits are the rest of the $2,000.
+- **Training.** A session every week on working with AI, from subject-matter experts.
+
+Saying yes to someone:
+
+1. Put the label `accepted` on their issue in `antiwork/artist-applications`.
+2. Invite the email on the issue to the Claude team and to the ChatGPT workspace. A seat is for one named person; accounts are never shared or pooled.
+3. Let them go past their seat, up to the rest of the $2,000 between the two. In Claude that is Organization settings > Usage: turn on usage credits for them and set their limit under "Spend limits by user" (if the organization doesn't show that, only the organization-wide limit applies). In ChatGPT it is the workspace's credits, with a monthly credit limit for the member.
+4. Add them to the weekly training.
+
+As of December 2026 a Premium seat is $125 a month on either plan, billed monthly ($100 billed annually), and a Standard seat $25 ($20). Two Premium seats leave $1,750 a month to split between the two limits. Seat types can be changed per person at any time, so someone who never reaches a limit can sit on Standard.
+
+The creator can open `https://antiwork.com/grant`, sign in with Gumroad and read what they have, with the address their invites go to (`worker/keys.js`). `GRANT_MONTHLY_DOLLARS` in `wrangler.jsonc` is the amount that page states; the seats and limits themselves live in Claude and ChatGPT. Take `accepted` off and the page says "Nothing yet" again; remove the seats in the two admin consoles.
+
 ## Keys
 
-An accepted artist's $10,000 is credits on a key, and the same Worker is the gateway that the key goes through (`worker/gateway.js`).
+A creator who builds with the API can also have a key: credits on a key of ours, and the same Worker is the gateway that the key goes through (`worker/gateway.js`). It is not part of a grant unless asked for.
 
-- **Accepting.** Put the label `accepted` on the artist's issue in `antiwork/artist-applications`. That is a $10,000 limit; `stage-1m` beside it makes it $1,000,000. Take `accepted` off and the key stops within five minutes: the gateway looks at the labels again that often.
-- **The key.** The artist opens `https://antiwork.com/key`, signs in with Gumroad and sees their key, what is used, and the addresses to use it at. The page says that everything sent with the key, and every reply, is stored.
+- **Giving one.** Put the label `key` beside `accepted` on the artist's issue in `antiwork/artist-applications`. That is a $10,000 limit; `stage-1m` beside them makes it $1,000,000. Take `key` or `accepted` off and the key stops within five minutes: the gateway looks at the labels again that often.
+- **The key.** It is on their grant page, `https://antiwork.com/grant`, under their accounts: the key, what is used, and the addresses to use it at. The page says that everything sent with the key, and every reply, is stored.
 - **Using it.** The key works as a provider's own key at `/anthropic`, `/openai`, `/google` and `/deepseek` (for example `ANTHROPIC_BASE_URL=https://antiwork.com/anthropic`). Only the addresses whose tokens are counted are open: messages, chat completions, responses and generateContent.
 - **Counting.** Each call is priced from the tokens that the provider reports and the list in `worker/prices.js` (read from the providers' price pages on 2026-12-15; update it when a price changes). A model that is not listed is charged as the dearest of its provider. A key that has spent its limit gets 402. Fees outside of tokens (a provider's web search, for one) are not counted.
 - **Seeing it.** `https://antiwork.com/admin`, for the Gumroad user IDs in the repository secret `APPLY_ADMIN_GUMROAD_IDS` (a comma list): each artist's spend, the models by cost, and the last calls with their first words. A call opens in full. The request and the reply of every call are kept in the R2 bucket, and the counts in the D1 database.

@@ -1,5 +1,6 @@
-// The pages of the key gateway: the key of an accepted artist, and the
-// overview for Antiwork (who spends what, on which models, and what they ask).
+// The pages for after a yes: what a creator's grant is (their accounts, and
+// for a few a key), and the overview of the keys for Antiwork (who spends
+// what, on which models, and what they ask).
 import {
   PROVIDERS,
   acceptedIssue,
@@ -23,13 +24,14 @@ function bar(spent, limit) {
   return `<div class="bar"><div style="width:${percent.toFixed(1)}%"></div></div>`;
 }
 
-// After the Gumroad sign-in from /start?option=key: the key of this artist,
-// made now if their application has the label "accepted".
-export async function keyPage(request, profile, env, ui) {
-  const open = openProviders(env);
-  if (!(await store(env)) || open.length === 0) {
-    return ui.problem("Keys are not open yet", "Come back soon.", env, 503);
-  }
+// After the Gumroad sign-in from /grant: what this creator has been given.
+// A grant is accounts, so that there is nothing for them to set up: a seat on
+// our Claude team and one on our ChatGPT workspace (for Codex), extra usage on
+// both when a seat runs out, and the weekly training. The seats and their
+// limits are set by hand in Claude and ChatGPT (see "Grants" in the README);
+// this page only says what to expect. The few who build with the API (label
+// "key") also get their key.
+export async function grantPage(request, profile, env, ui) {
   let accepted;
   try {
     accepted = await acceptedIssue(profile.uid, env);
@@ -42,13 +44,41 @@ export async function keyPage(request, profile, env, ui) {
       502
     );
   }
-  if (!accepted || !accepted.limit) {
+  const e = ui.escapeHtml;
+  const home = `<p><a href="${e(env.SITE_URL)}">Back to antiwork.com</a></p>`;
+  // A key that is no longer theirs stops: the application lost "accepted" or
+  // "key".
+  if ((!accepted || !accepted.limit) && (await store(env))) {
     await revokeKey(profile.uid, env);
+  }
+  if (!accepted) {
     return ui.page(
-      "No key yet",
-      `<h1>No key yet.</h1><p>A key comes when we say yes to your pitch. We'll write to you.</p>
-<p><a href="${ui.escapeHtml(env.SITE_URL)}">Back to antiwork.com</a></p>`
+      "Nothing yet",
+      `<h1>Nothing yet.</h1><p>Your grant starts when we say yes to your pitch. We'll write to you.</p>
+${home}`
     );
+  }
+  const email = e(accepted.email || profile.email || "your Gumroad email");
+  const monthly = `$${Number(env.GRANT_MONTHLY_DOLLARS || 2000).toLocaleString("en-US")}`;
+  return ui.page(
+    "Your grant",
+    `<h1>You're in${profile.name ? `, ${e(profile.name)}` : ""}.</h1>
+<p>Your grant is up to ${monthly} of AI a month. It is all accounts, so there is nothing to set up.</p>
+<p><strong>Claude.</strong> We invite ${email} to our Claude team. Accept the invite, then sign in at <a href="https://claude.ai">claude.ai</a>.</p>
+<p><strong>Codex.</strong> The same address gets an invite to our ChatGPT workspace, which Codex comes with. Accept it, then sign in at <a href="https://chatgpt.com">chatgpt.com</a>.</p>
+<p><strong>More when you run out.</strong> When you hit a limit on either one, keep going. It's covered, up to ${monthly} a month in all.</p>
+<p><strong>Training.</strong> A session every week on working with AI, from people who do it for a living. We'll email you the times.</p>
+${accepted.limit ? await keySection(request, profile, accepted, env, ui) : ""}
+${home}`
+  );
+}
+
+// The part of the grant page for a creator who builds with the API: their
+// key, what is used, and the addresses to use it at.
+async function keySection(request, profile, accepted, env, ui) {
+  const open = openProviders(env);
+  if (!(await store(env)) || open.length === 0) {
+    return `<p><strong>Your key.</strong> Keys are not open yet. Come back soon.</p>`;
   }
   const { row, key } = await issueKey(profile, accepted, env);
   const origin = new URL(request.url).origin;
@@ -57,17 +87,12 @@ export async function keyPage(request, profile, env, ui) {
     `${SETUP[name].base}=${origin}/${SETUP[name].path}`,
     `${SETUP[name].key}=${key}`,
   ]);
-  return ui.page(
-    "Your key",
-    `<h1>Your key${profile.name ? `, ${e(profile.name)}` : ""}.</h1>
-<div class="card"><strong>${money(row.limit_micro)}</strong><br><span class="muted">of credits for ${e(listOf(open.map((name) => SETUP[name].label)))}. ${money(row.spent_micro)} used.</span>${bar(row.spent_micro, row.limit_micro)}</div>
+  return `<div class="card"><strong>${money(row.limit_micro)}</strong><br><span class="muted">of credits on your key, for ${e(listOf(open.map((name) => SETUP[name].label)))}. ${money(row.spent_micro)} used.</span>${bar(row.spent_micro, row.limit_micro)}</div>
 <label for="key">The key</label>
 <textarea id="key" readonly style="min-height:0" rows="2">${e(key)}</textarea>
 <p class="muted">Keep it to yourself. It works like a provider's own key, at these addresses:</p>
 <pre style="white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.6;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card);margin:8px 0 0">${e(lines.join("\n"))}</pre>
-<div class="card"><strong style="font-size:16px">We keep everything.</strong><br><span class="muted">Everything you send with this key, and every reply, is stored. We read it to learn what people build. Don't send what you want kept from us.</span></div>
-<p><a href="${e(env.SITE_URL)}">Back to antiwork.com</a></p>`
-  );
+<div class="card"><strong style="font-size:16px">We keep everything.</strong><br><span class="muted">Everything you send with this key, and every reply, is stored. We read it to learn what people build. Don't send what you want kept from us.</span></div>`;
 }
 
 // What the key page shows for each provider: the model family, and the
