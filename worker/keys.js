@@ -108,7 +108,7 @@ async function keySection(request, grant, env, ui) {
     `${SETUP[name].base}=${origin}/${SETUP[name].path}`,
     `${SETUP[name].key}=${key}`,
   ]);
-  return `<div class="card"><strong>${money(row.limit_micro)}</strong><br><span class="muted">of credits on your key, for ${e(listOf(open.map((name) => SETUP[name].label)))}. ${money(row.spent_micro)} used.</span>${bar(row.spent_micro, row.limit_micro)}</div>
+  return `<div class="card"><strong>${money(row.limit_micro)}</strong><br><span class="muted">of credits on your key, for ${e(listOf(open.map((name) => SETUP[name].label)))}. They are once, not each month. ${money(row.spent_micro)} used.</span>${bar(row.spent_micro, row.limit_micro)}</div>
 <label for="key">The key</label>
 <textarea id="key" readonly style="min-height:0" rows="2">${e(key)}</textarea>
 <p class="muted">Keep it to yourself. It works like a provider's own key, at these addresses:</p>
