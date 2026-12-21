@@ -8,8 +8,9 @@ export const metadata: Metadata = {
     "Antiwork gives token grants to Gumroad creators. To apply, you need to have made over $1,000 on Gumroad.",
 };
 
-// The Worker in apply-worker/: Gumroad sign-in, the $1,000 check and the form.
-const APPLY_URL = "https://apply.antiwork.com/start?option=idea";
+// Answered by the app's Worker (worker/index.js): the Gumroad sign-in, the
+// $1,000 check and the form.
+const APPLY_URL = "/apply";
 
 export default function Home() {
   return (

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
-import worker, { sign } from "../src/index.js";
+import worker, { sign } from "../index.js";
 import {
   costOf,
   firstWords,
@@ -14,9 +14,9 @@ import {
   priceOf,
   tierOf,
   usageOf,
-} from "../src/gateway.js";
+} from "../gateway.js";
 
-const ORIGIN = "https://apply.antiwork.com";
+const ORIGIN = "https://antiwork.com";
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -670,7 +670,7 @@ test("a reply longer than the log keeps is still charged by its token count", as
 // The Gumroad sign-in of the Worker, then GitHub's list of accepted issues.
 async function signInAs(env, option, { uid = "u_1", issues = [] } = {}) {
   const started = await worker.fetch(
-    new Request(`${ORIGIN}/start?option=${option}`),
+    new Request(`${ORIGIN}/apply?option=${option}`),
     { ...env, GUMROAD_CLIENT_ID: "id", GUMROAD_CLIENT_SECRET: "secret" }
   );
   const state = new URL(started.headers.get("location")).searchParams.get(
@@ -694,7 +694,7 @@ async function signInAs(env, option, { uid = "u_1", issues = [] } = {}) {
   };
   return worker.fetch(
     new Request(
-      `${ORIGIN}/callback?code=c&state=${encodeURIComponent(state)}`,
+      `${ORIGIN}/apply/callback?code=c&state=${encodeURIComponent(state)}`,
       {
         headers: { cookie: `apply_state=${state}` },
       }
@@ -729,10 +729,7 @@ test("an accepted artist sees their key and that we keep everything; others get 
     html,
     /Everything you send with this key, and every reply, is stored\./
   );
-  assert.match(
-    html,
-    /ANTHROPIC_BASE_URL=https:\/\/apply\.antiwork\.com\/anthropic/
-  );
+  assert.match(html, /ANTHROPIC_BASE_URL=https:\/\/antiwork\.com\/anthropic/);
   const kept = await row(env, "SELECT * FROM keys");
   assert.equal(kept.limit_micro, 10_000 * 1_000_000);
   assert.equal(kept.issue, 12);
@@ -796,7 +793,7 @@ test("the overview is for the listed accounts only, and shows the calls with the
   assert.equal(anonymous.response.status, 302);
   assert.match(
     anonymous.response.headers.get("location"),
-    /\/start\?option=admin$/
+    /\/apply\?option=admin$/
   );
   const forged = await sign(
     { uid: "u_1", admin: true, exp: Math.floor(Date.now() / 1000) + 60 },

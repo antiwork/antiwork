@@ -47,7 +47,7 @@ export async function keyPage(request, profile, env, ui) {
     return ui.page(
       "No key yet",
       `<h1>No key yet.</h1><p>A key comes when we say yes to your pitch. We'll write to you.</p>
-<a class="button" href="${ui.escapeHtml(env.SITE_URL)}">Back to antiwork.com</a>`
+<p><a href="${ui.escapeHtml(env.SITE_URL)}">Back to antiwork.com</a></p>`
     );
   }
   const { row, key } = await issueKey(profile, accepted, env);
@@ -66,7 +66,7 @@ export async function keyPage(request, profile, env, ui) {
 <p class="muted">Keep it to yourself. It works like a provider's own key, at these addresses:</p>
 <pre style="white-space:pre-wrap;word-break:break-all;font-size:13px;line-height:1.6;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card);margin:8px 0 0">${e(lines.join("\n"))}</pre>
 <div class="card"><strong style="font-size:16px">We keep everything.</strong><br><span class="muted">Everything you send with this key, and every reply, is stored. We read it to learn what people build. Don't send what you want kept from us.</span></div>
-<a class="button" href="${e(env.SITE_URL)}">Back to antiwork.com</a>`
+<p><a href="${e(env.SITE_URL)}">Back to antiwork.com</a></p>`
   );
 }
 

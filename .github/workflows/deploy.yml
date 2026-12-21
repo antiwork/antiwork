@@ -1,22 +1,23 @@
 name: Deploy
 
-# Every push to main builds the static site and publishes it to GitHub Pages.
+# antiwork.com is one app on one Cloudflare Worker (wrangler.jsonc): the pages
+# that `next build` writes to out/, and the server in worker/. Every pull
+# request tests and builds it; every push to main also deploys it.
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,20 +27,63 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test
       - run: pnpm build
-      # Pages runs Jekyll by default, which drops folders that start with an
-      # underscore, such as _next.
-      - run: touch out/.nojekyll
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: out
 
   deploy:
-    needs: build
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      GUMROAD_CLIENT_ID: ${{ secrets.GUMROAD_CLIENT_ID }}
+      GUMROAD_CLIENT_SECRET: ${{ secrets.GUMROAD_CLIENT_SECRET }}
+      SESSION_SECRET: ${{ secrets.APPLY_SESSION_SECRET }}
+      GITHUB_TOKEN: ${{ secrets.APPLY_GITHUB_TOKEN }}
+      # The Gumroad user IDs (comma list) that may open /admin. Optional.
+      ADMIN_GUMROAD_IDS: ${{ secrets.APPLY_ADMIN_GUMROAD_IDS }}
+      # The key gateway: the provider keys that an artist's key spends on.
+      # Each is optional, and a provider without one stays closed.
+      ANTHROPIC_API_KEY: ${{ secrets.GATEWAY_ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.GATEWAY_OPENAI_API_KEY }}
+      GOOGLE_API_KEY: ${{ secrets.GATEWAY_GOOGLE_API_KEY }}
+      DEEPSEEK_API_KEY: ${{ secrets.GATEWAY_DEEPSEEK_API_KEY }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # Without all six of these repository secrets there is nothing to deploy
+      # with. Say which are missing and fail, so a site that did not ship is
+      # not a green run.
+      - name: Check the secrets
+        run: |
+          missing=""
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID GUMROAD_CLIENT_ID GUMROAD_CLIENT_SECRET SESSION_SECRET GITHUB_TOKEN; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Not deploying antiwork.com. Missing secrets:$missing"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # Uploads out/ and worker/, and attaches the domains in wrangler.jsonc.
+      - name: Deploy
+        run: npx --yes wrangler@4.169.0 deploy
+      - name: Set the Worker's secrets
+        run: |
+          jq -n '{
+            GUMROAD_CLIENT_ID: env.GUMROAD_CLIENT_ID,
+            GUMROAD_CLIENT_SECRET: env.GUMROAD_CLIENT_SECRET,
+            SESSION_SECRET: env.SESSION_SECRET,
+            GITHUB_TOKEN: env.GITHUB_TOKEN,
+            ADMIN_GUMROAD_IDS: env.ADMIN_GUMROAD_IDS,
+            ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
+            OPENAI_API_KEY: env.OPENAI_API_KEY,
+            GOOGLE_API_KEY: env.GOOGLE_API_KEY,
+            DEEPSEEK_API_KEY: env.DEEPSEEK_API_KEY
+          } | with_entries(select(.value != null and .value != ""))' | npx --yes wrangler@4.169.0 secret bulk
