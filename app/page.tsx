@@ -5,7 +5,7 @@ import { GumroadWordmark } from "@/app/components/GumroadWordmark";
 export const metadata: Metadata = {
   title: "Antiwork — token grants for Gumroad creators",
   description:
-    "Antiwork gives token grants to Gumroad creators, so they can make their own stuff. For example, $2,000 a month in tokens.",
+    "Antiwork gives token grants to Gumroad creators. To apply, you need to have made over $1,000 on Gumroad.",
 };
 
 // The Worker in apply-worker/: Gumroad sign-in, the $1,000 check and the form.
@@ -21,13 +21,12 @@ export default function Home() {
         <span className="mr-[5px] inline-flex align-baseline">
           <Font text="W" color="var(--fg)" size={13} />
         </span>
-        Antiwork gives token grants to Gumroad creators, so you can make your
-        own stuff.
+        <strong className="font-bold">Antiwork</strong> gives token grants to
+        Gumroad creators.
       </p>
 
       <p className="mt-4">
-        For example, $2,000 a month in tokens. To apply, you need to have made
-        over $1,000 on Gumroad.
+        To apply, you need to have made over $1,000 on Gumroad.
       </p>
 
       <p className="mt-4 flex gap-5">
