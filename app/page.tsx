@@ -34,6 +34,10 @@ export default function Home() {
         <a id="apply" href={APPLY_URL} className="text-fg underline">
           Apply
         </a>
+        {" · "}
+        <a href="/grant" className="text-fg underline">
+          Your grant
+        </a>
       </p>
 
       <a
