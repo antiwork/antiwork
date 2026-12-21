@@ -6,20 +6,23 @@
 //   GET  /apply/callback   Gumroad sends them back; check lifetime sales
 //   POST /apply/submit     file the application as a GitHub issue
 //   GET  /apply/sent       what they see once it is filed
-//   GET  /key              an accepted artist's key, after the same sign-in
-//   GET  /admin            Antiwork's overview of the keys
+//   GET  /grant            what an accepted creator gets, after the same sign-in
+//   GET  /admin            Antiwork's overview of the grants and the keys
+//   /api/grants            the grants, for whoever runs them (grants.js)
 //   /anthropic, /openai, /google, /deepseek   the key gateway (gateway.js)
 //
 // Everything else is the static site.
 //
-// Nothing about an applicant is stored here. The Gumroad access token is used
-// once in the callback and dropped; what the form needs afterwards is a signed
-// value that stays in the applicant's browser: a cookie that brings the form
-// back at /apply, and the same value in a hidden field that /apply/submit
-// reads.
+// The Gumroad access token is used once in the callback and dropped; what the
+// form needs afterwards is a signed value that stays in the applicant's
+// browser: a cookie that brings the form back at /apply, and the same value in
+// a hidden field that /apply/submit reads. What is kept of an application is
+// its issue (the pitch) and its row in the grants table (who they are, their
+// sales, and where their grant stands).
 
 import { gateway } from "./gateway.js";
-import { adminLog, adminPage, isAdmin, keyPage } from "./keys.js";
+import { applied, grantsApi } from "./grants.js";
+import { adminLog, adminPage, grantPage, isAdmin } from "./keys.js";
 import { GUMROAD_WORDMARK_PATH } from "./marks.js";
 
 const GUMROAD = "https://gumroad.com";
@@ -59,7 +62,7 @@ export const OPTIONS = {
   idea: {
     label: "fund-own-idea",
     title: "I have my own idea",
-    detail: "$10K in tokens to build it",
+    detail: "up to $2,000 a month of Claude and Codex to build it",
   },
 };
 
@@ -196,6 +199,7 @@ label { display:block; margin-top:24px; font-weight:700; }
 textarea, input[type=url] { display:block; width:100%; margin-top:8px; padding:12px; font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:8px; }
 textarea { min-height:220px; resize:vertical; }
 textarea:focus, input:focus { outline:2px solid var(--fg); outline-offset:1px; }
+pre, code { font-family:inherit; }
 .choice { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
 .choice label { margin:0; font-weight:400; font-size:16px; border:1px solid var(--line); border-radius:999px; padding:6px 14px; cursor:pointer; }
 .choice input { accent-color:var(--fg); margin-right:6px; }
@@ -280,17 +284,18 @@ function ours(origin, env) {
 }
 
 // Sends them to Gumroad to sign in. `option` is what they came for: one of
-// OPTIONS, "job", or "key" and "admin", which are not applications (after the
-// sign-in they show an accepted artist their key, and Antiwork the overview
-// of the keys).
-async function start(request, env, option) {
+// OPTIONS, "job", or "grant" and "admin", which are not applications (after
+// the sign-in they show an accepted creator their grant, and Antiwork the
+// overview of the grants and the keys). "key" is the old name of "grant".
+async function start(request, env, asked) {
+  const option = asked === "key" ? "grant" : asked;
   const { origin } = new URL(request.url);
   // A "job" link leaves the two job paths for the form to ask about, with
   // neither picked for them.
   const open = openOptions(env);
   const jobs = open.includes("fulltime") && open.includes("hourly");
   const chosen =
-    option === "key" ||
+    option === "grant" ||
     option === "admin" ||
     open.includes(option) ||
     (option === "job" && jobs)
@@ -332,7 +337,7 @@ async function start(request, env, option) {
 // someone who hasn't.
 async function apply(request, env) {
   const option = new URL(request.url).searchParams.get("option");
-  if (option !== "key" && option !== "admin") {
+  if (!["grant", "key", "admin"].includes(option)) {
     const token = cookie(request, "apply_session");
     const session = await verify(token, env.SESSION_SECRET);
     if (applicant(session)) return form(token, session, option, env);
@@ -396,7 +401,7 @@ async function callback(request, env) {
     });
   }
   const again =
-    payload && (payload.option === "key" || payload.option === "admin")
+    payload && ["grant", "key", "admin"].includes(payload.option)
       ? `/apply?option=${payload.option}`
       : "/apply";
   if (params.get("error")) {
@@ -474,8 +479,8 @@ async function callback(request, env) {
     name: profile.name || "",
     email: profile.email || "",
   };
-  if (payload.option === "key") {
-    return done(await keyPage(request, person, env, ui));
+  if (payload.option === "grant" || payload.option === "key") {
+    return done(await grantPage(request, person, env, ui));
   }
   if (payload.option === "admin") {
     if (!isAdmin(person.uid, env)) {
@@ -638,8 +643,20 @@ async function submit(request, env) {
       502
     );
   }
-  // It is filed. On to a page that a reload can't send a second time, and the
-  // form is gone from /apply.
+  // It is filed. A pitch for a grant also gets its row in the grants table,
+  // where the yes, the invites and the rest are kept from here on. The issue
+  // is the pitch either way, so a row that could not be written does not undo
+  // the application.
+  if (option === "idea") {
+    try {
+      const { number } = await response.json();
+      await applied(session, option, Number(number) || null, env);
+    } catch (error) {
+      console.error("grant row failed", session.uid, error);
+    }
+  }
+  // On to a page that a reload can't send a second time, and the form is gone
+  // from /apply.
   return new Response(null, {
     status: 303,
     headers: {
@@ -660,7 +677,8 @@ function sent(env) {
 
 const ui = { page, problem, escapeHtml };
 
-// The overview of the keys, for the Gumroad accounts of ADMIN_GUMROAD_IDS.
+// The overview of the grants and the keys, for the Gumroad accounts of
+// ADMIN_GUMROAD_IDS.
 async function admin(request, env, pathname) {
   const session = await verify(
     cookie(request, "apply_admin"),
@@ -692,7 +710,10 @@ export default {
     // only redirect; the runtime drops the body.
     const read = get || request.method === "HEAD";
     if (read && pathname === "/apply") return apply(request, env);
-    if (read && pathname === "/key") return start(request, env, "key");
+    // "/key" is what "/grant" was called when a grant was a key.
+    if (read && (pathname === "/grant" || pathname === "/key")) {
+      return start(request, env, "grant");
+    }
     if (get && pathname === "/apply/callback") return callback(request, env);
     if (request.method === "POST" && pathname === "/apply/submit") {
       return submit(request, env);
@@ -700,6 +721,9 @@ export default {
     if (get && pathname === "/apply/sent") return sent(env);
     if (get && (pathname === "/admin" || pathname.startsWith("/admin/"))) {
       return admin(request, env, pathname);
+    }
+    if (pathname === "/api/grants" || pathname.startsWith("/api/grants/")) {
+      return grantsApi(request, env, pathname);
     }
     // Everything else is the static site, with its own page for what isn't
     // there.

@@ -8,10 +8,16 @@
 //   /google/v1beta/models/<model>:generateContent   x-goog-api-key or ?key=
 //   /deepseek/chat/completions
 //
-// Needs the bindings DB (D1, the tables of SCHEMA below) and LOGS (R2), and one secret for
-// each provider. Without them the gateway answers 503 and the rest of the
-// Worker is unchanged.
+// Needs the bindings DB (D1, the tables of store.js) and LOGS (R2), and one
+// secret for each provider. Without them the gateway answers 503 and the rest
+// of the Worker is unchanged.
+//
+// Whether a key works, and its limit, are its creator's grant (grants.js): the
+// grant is running and has key_dollars. Change the grant and the next call
+// through the key follows.
+import { keyDollars } from "./grants.js";
 import PRICES from "./prices.js";
+import { store } from "./store.js";
 
 const MICRO = 1_000_000;
 const MAX_LOGGED = 8 * 1024 * 1024;
@@ -85,166 +91,30 @@ export async function keyFor(uid, version, secret) {
   return `aw_${base64url(mac)}`;
 }
 
-const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS keys (uid TEXT PRIMARY KEY, name TEXT, email TEXT, issue INTEGER, key_hash TEXT NOT NULL UNIQUE, version INTEGER NOT NULL DEFAULT 1, limit_micro INTEGER NOT NULL, spent_micro INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, revoked_at INTEGER, checked_at INTEGER NOT NULL DEFAULT 0)`,
-  `CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, uid TEXT NOT NULL, at INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT, path TEXT, status INTEGER, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0, cost_micro INTEGER NOT NULL DEFAULT 0, priced INTEGER NOT NULL DEFAULT 1, ms INTEGER, log TEXT, first_words TEXT)`,
-  `CREATE INDEX IF NOT EXISTS requests_uid_at ON requests (uid, at)`,
-  `CREATE INDEX IF NOT EXISTS requests_at ON requests (at)`,
-];
-const ready = new WeakSet();
-
-// The tables are made on the first use of a database.
-export async function store(env) {
-  if (!env.DB) return null;
-  if (!ready.has(env.DB)) {
-    await env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql)));
-    ready.add(env.DB);
-  }
-  return env.DB;
-}
-
-// What an accepted application gives: the limit of the key in dollars, from
-// the labels of its issue. No "accepted" label, no key.
-export function limitFor(labels) {
-  const names = labels.map((label) => (label.name || label).toLowerCase());
-  if (!names.includes("accepted")) return 0;
-  if (names.includes("stage-1m")) return 1_000_000;
-  return 10_000;
-}
-
-// The accepted application of this Gumroad user, or null: the issue that the
-// apply form filed for them, once it has the label "accepted".
-export async function acceptedIssue(uid, env) {
-  for (let page = 1; page <= 5; page += 1) {
-    const response = await fetch(
-      `https://api.github.com/repos/${env.GITHUB_REPO}/issues?labels=accepted&state=all&per_page=100&page=${page}`,
-      {
-        headers: {
-          authorization: `Bearer ${env.GITHUB_TOKEN}`,
-          accept: "application/vnd.github+json",
-          "user-agent": "antiwork-apply",
-        },
-      }
-    );
-    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-    const issues = await response.json();
-    // The line that the apply form wrote, at the start of a line: the pitch is
-    // quoted under it, so words in a pitch cannot stand in for it.
-    const line = `**Gumroad user ID:** \`${uid}\``;
-    const mine = issues.find(
-      (issue) =>
-        !issue.pull_request &&
-        String(issue.body || "")
-          .split("\n")
-          .some((row) => row.trim() === line)
-    );
-    if (mine) {
-      return { number: mine.number, limit: limitFor(mine.labels || []) };
-    }
-    if (issues.length < 100) return null;
-  }
-  return null;
-}
-
-// Makes the key of an accepted artist, or brings its limit up to date. Returns
-// the row and the key itself.
-export async function issueKey(profile, accepted, env, now = Date.now()) {
+// Makes the key of a creator whose grant has one. Returns the row, with the
+// limit of the grant, and the key itself.
+export async function issueKey(grant, env, now = Date.now()) {
   const db = await store(env);
-  const limit = accepted.limit * MICRO;
-  let row = await db
+  const version = 1;
+  await db
+    .prepare(
+      "INSERT OR IGNORE INTO keys (uid, key_hash, version, limit_micro, created_at) VALUES (?, ?, ?, 0, ?)"
+    )
+    .bind(
+      grant.uid,
+      await sha256(await keyFor(grant.uid, version, env.SESSION_SECRET)),
+      version,
+      now
+    )
+    .run();
+  const row = await db
     .prepare("SELECT * FROM keys WHERE uid = ?")
-    .bind(profile.uid)
-    .first();
-  if (!row) {
-    const key = await keyFor(profile.uid, 1, env.SESSION_SECRET);
-    await db
-      .prepare(
-        "INSERT INTO keys (uid, name, email, issue, key_hash, version, limit_micro, created_at, checked_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)"
-      )
-      .bind(
-        profile.uid,
-        profile.name || "",
-        profile.email || "",
-        accepted.number,
-        await sha256(key),
-        limit,
-        now,
-        now
-      )
-      .run();
-  } else {
-    await db
-      .prepare(
-        "UPDATE keys SET limit_micro = ?, issue = ?, revoked_at = NULL, checked_at = ? WHERE uid = ?"
-      )
-      .bind(limit, accepted.number, now, profile.uid)
-      .run();
-  }
-  row = await db
-    .prepare("SELECT * FROM keys WHERE uid = ?")
-    .bind(profile.uid)
+    .bind(grant.uid)
     .first();
   return {
-    row,
-    key: await keyFor(profile.uid, row.version, env.SESSION_SECRET),
+    row: { ...row, limit_micro: keyDollars(grant) * MICRO },
+    key: await keyFor(grant.uid, row.version, env.SESSION_SECRET),
   };
-}
-
-// An application that lost its "accepted" label: the key stops working.
-export async function revokeKey(uid, env, now = Date.now()) {
-  const db = await store(env);
-  await db
-    .prepare(
-      "UPDATE keys SET revoked_at = ? WHERE uid = ? AND revoked_at IS NULL"
-    )
-    .bind(now, uid)
-    .run();
-}
-
-// The gateway looks at the labels of a key's application again when its last
-// look is older than this, so a label that is taken off stops the key (and a
-// new stage raises its limit) within minutes, with no visit of the artist.
-const CHECK_EVERY = 5 * 60 * 1000;
-const CHECK_MUST = 60 * 60 * 1000;
-
-// The row of a key, brought up to date from its issue when the last look is
-// old. When GitHub does not answer, the last look holds for an hour; after
-// that the key waits (null) until GitHub answers again.
-export async function fresh(row, env, db, now = Date.now()) {
-  if (now - row.checked_at < CHECK_EVERY) return row;
-  let labels;
-  try {
-    const response = await fetch(
-      `https://api.github.com/repos/${env.GITHUB_REPO}/issues/${Number(row.issue)}`,
-      {
-        headers: {
-          authorization: `Bearer ${env.GITHUB_TOKEN}`,
-          accept: "application/vnd.github+json",
-          "user-agent": "antiwork-apply",
-        },
-      }
-    );
-    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-    labels = (await response.json()).labels || [];
-  } catch (error) {
-    console.error("key check failed", row.uid, error);
-    return now - row.checked_at < CHECK_MUST ? row : null;
-  }
-  const limit = limitFor(labels) * MICRO;
-  const revoked = limit ? null : (row.revoked_at ?? now);
-  const next = {
-    ...row,
-    limit_micro: limit || row.limit_micro,
-    revoked_at: revoked,
-    checked_at: now,
-  };
-  await db
-    .prepare(
-      "UPDATE keys SET limit_micro = ?, revoked_at = ?, checked_at = ? WHERE uid = ?"
-    )
-    .bind(next.limit_micro, next.revoked_at, now, row.uid)
-    .run();
-  return next;
 }
 
 function refuse(status, message, type = "invalid_request_error") {
@@ -643,24 +513,23 @@ export async function gateway(request, env, ctx) {
     return refuse(503, "Antiwork keys are not open yet.", "api_error");
   }
   const key = presented(request, url);
-  const found = key.startsWith("aw_")
+  const row = key.startsWith("aw_")
     ? await db
-        .prepare("SELECT * FROM keys WHERE key_hash = ?")
+        .prepare(
+          "SELECT k.uid, k.spent_micro, g.status, g.key_dollars FROM keys k LEFT JOIN grants g ON g.uid = k.uid WHERE k.key_hash = ?"
+        )
         .bind(await sha256(key))
         .first()
     : null;
-  const row = found && (await fresh(found, env, db));
-  if (found && !row) {
-    return refuse(503, "We could not check this key just now.", "api_error");
-  }
-  if (!row || row.revoked_at) {
+  const limit = keyDollars(row) * MICRO;
+  if (!limit) {
     return refuse(
       401,
       "This is not a working Antiwork key.",
       "authentication_error"
     );
   }
-  if (row.spent_micro >= row.limit_micro) {
+  if (row.spent_micro >= limit) {
     return refuse(
       402,
       "This Antiwork key has used all of its credits.",
