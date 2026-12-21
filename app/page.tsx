@@ -15,7 +15,10 @@ export default function Home() {
   return (
     <main
       className="mx-auto flex min-h-[100dvh] max-w-[640px] flex-col px-6 pb-8 pt-8 text-[18px] leading-[1.5] text-fg"
-      style={{ fontFamily: "Allo, sans-serif" }}
+      style={{
+        fontFamily:
+          '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif',
+      }}
     >
       <p id="top">
         <span className="mr-[5px] inline-flex align-baseline">
