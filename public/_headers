@@ -1,0 +1,6 @@
+/_next/static/*
+  Cache-Control: public,max-age=31536000,immutable
+
+# The icon that app/icon.tsx builds is a PNG in a file with no extension.
+/icon
+  Content-Type: image/png
