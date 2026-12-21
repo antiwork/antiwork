@@ -707,7 +707,7 @@ test("the key lists only the providers that have our key", async () => {
   delete env.GOOGLE_API_KEY;
   delete env.DEEPSEEK_API_KEY;
   const html = await (await signIn(env, "key")).text();
-  assert.match(html, /of credits on your key, for Claude and GPT\./);
+  assert.match(html, /of credits on your key, for Claude and GPT\. They are once, not each month\./);
   assert.match(html, /ANTHROPIC_BASE_URL=/);
   assert.match(html, /OPENAI_BASE_URL=/);
   assert.doesNotMatch(html, /GEMINI|DEEPSEEK|Gemini|DeepSeek/);
