@@ -1,43 +1,25 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { DatabaseSync } from "node:sqlite";
 
 import worker, { sign } from "../index.js";
 import {
   costOf,
   firstWords,
-  fresh,
   issueKey,
   keyFor,
-  limitFor,
   longWrites,
   priceOf,
   tierOf,
   usageOf,
 } from "../gateway.js";
+import { keyDollars, setGrant } from "../grants.js";
+import { d1, signInAs } from "./helpers.js";
 
 const ORIGIN = "https://antiwork.com";
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
-
-// D1 as the Worker uses it, over SQLite in memory.
-function d1() {
-  const db = new DatabaseSync(":memory:");
-  const prepare = (sql, args = []) => ({
-    bind: (...next) => prepare(sql, next),
-    first: async () => db.prepare(sql).get(...args) ?? null,
-    all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => db.prepare(sql).run(...args),
-  });
-  return {
-    prepare: (sql) => prepare(sql),
-    batch: async (statements) => {
-      for (const statement of statements) await statement.run();
-    },
-  };
-}
 
 function r2() {
   const objects = new Map();
@@ -81,9 +63,20 @@ async function call(env, path, init = {}) {
 
 const artist = { uid: "u_1", name: "Ada", email: "ada@example.com" };
 
+// A creator whose grant runs and has a key of `limit` dollars.
 async function withKey(env, limit = 10_000) {
-  const { key } = await issueKey(artist, { number: 7, limit }, env);
-  return key;
+  const grant = await setGrant(
+    artist.uid,
+    {
+      name: artist.name,
+      email: artist.email,
+      issue: 7,
+      status: "accepted",
+      key_dollars: limit,
+    },
+    env
+  );
+  return (await issueKey(grant, env)).key;
 }
 
 function upstream(reply, { status = 200, type = "application/json" } = {}) {
@@ -106,17 +99,13 @@ const row = (env, sql, ...args) =>
     .bind(...args)
     .first();
 
-test("a key takes two labels, accepted and key, and they set its limit", () => {
-  assert.equal(limitFor([{ name: "fund-own-idea" }]), 0);
-  // Accepted alone is a grant of accounts, with no key.
-  assert.equal(limitFor([{ name: "fund-own-idea" }, { name: "accepted" }]), 0);
-  assert.equal(limitFor([{ name: "key" }]), 0);
-  assert.equal(limitFor([{ name: "accepted" }, { name: "Key" }]), 10_000);
-  assert.equal(
-    limitFor([{ name: "Accepted" }, { name: "key" }, { name: "stage-1m" }]),
-    1_000_000
-  );
-  assert.equal(limitFor([{ name: "stage-1m" }, { name: "key" }]), 0);
+test("a key works while its grant runs, and key_dollars is its limit", () => {
+  assert.equal(keyDollars(null), 0);
+  // A grant is accounts: one with no key_dollars has no key.
+  assert.equal(keyDollars({ status: "accepted", key_dollars: 0 }), 0);
+  assert.equal(keyDollars({ status: "applied", key_dollars: 10_000 }), 0);
+  assert.equal(keyDollars({ status: "ended", key_dollars: 10_000 }), 0);
+  assert.equal(keyDollars({ status: "accepted", key_dollars: 10_000 }), 10_000);
 });
 
 test("a key is the same each time it is made, and differs by artist and version", async () => {
@@ -500,7 +489,7 @@ test("Gemini takes the key in the address, and the model from the path", async (
   assert.equal(kept.cost_micro, 3000 + 15000);
 });
 
-test("a wrong key, a revoked key and a spent key are refused before the provider", async () => {
+test("a wrong key, a spent key and the key of a grant that ended are refused before the provider", async () => {
   const env = makeEnv();
   const key = await withKey(env);
   const calls = upstream({});
@@ -519,11 +508,14 @@ test("a wrong key, a revoked key and a spent key are refused before the provider
     (await post({ authorization: "Bearer real-deepseek" })).response.status,
     401
   );
-  await env.DB.prepare("UPDATE keys SET spent_micro = limit_micro").run();
+  await env.DB.prepare("UPDATE keys SET spent_micro = ?")
+    .bind(10_000 * 1_000_000)
+    .run();
   const spent = await post({ authorization: `Bearer ${key}` });
   assert.equal(spent.response.status, 402);
   assert.match(spent.text, /used all of its credits/);
-  await env.DB.prepare("UPDATE keys SET spent_micro = 0, revoked_at = 1").run();
+  await env.DB.prepare("UPDATE keys SET spent_micro = 0").run();
+  await setGrant(artist.uid, { status: "ended" }, env);
   assert.equal(
     (await post({ authorization: `Bearer ${key}` })).response.status,
     401
@@ -667,104 +659,19 @@ test("a reply longer than the log keeps is still charged by its token count", as
   assert.equal(kept.priced, 1);
 });
 
-// The Gumroad sign-in of the Worker, then GitHub's list of accepted issues.
-async function signInAs(env, option, { uid = "u_1", issues = [] } = {}) {
-  const started = await worker.fetch(
-    new Request(`${ORIGIN}/apply?option=${option}`),
-    { ...env, GUMROAD_CLIENT_ID: "id", GUMROAD_CLIENT_SECRET: "secret" }
-  );
-  const state = new URL(started.headers.get("location")).searchParams.get(
-    "state"
-  );
-  globalThis.fetch = async (url) => {
-    const href = String(url);
-    const json = (data) => new Response(JSON.stringify(data));
-    if (href.endsWith("/oauth/token")) return json({ access_token: "tok" });
-    if (href.endsWith("/v2/user")) {
-      return json({
-        success: true,
-        user: { user_id: uid, name: "Ada", email: "ada@example.com" },
-      });
-    }
-    if (href.includes("/v2/sales/summary")) {
-      return json({ success: true, net_cents: 5, gross_cents: 5 });
-    }
-    if (href.startsWith("https://api.github.com/")) return json(issues);
-    throw new Error(`unexpected fetch ${href}`);
-  };
-  return worker.fetch(
-    new Request(
-      `${ORIGIN}/apply/callback?code=c&state=${encodeURIComponent(state)}`,
-      {
-        headers: { cookie: `apply_state=${state}` },
-      }
-    ),
-    { ...env, GUMROAD_CLIENT_ID: "id", GUMROAD_CLIENT_SECRET: "secret" }
-  );
-}
+const signIn = (env, option, who) => signInAs(worker, env, option, who);
 
-const application = (uid, labels, email = "ada@example.com") => ({
-  number: 12,
-  body: `**Gumroad user ID:** \`${uid}\`\n**Email:** \`${email}\`\n\n## Pitch`,
-  labels: labels.map((name) => ({ name })),
-});
-
-test("a grant is accounts: an accepted creator sees Claude, Codex, the extra and the training, and no key", async () => {
+test("with key_dollars on their grant, a creator also sees their key and that we keep everything", async () => {
   const env = makeEnv();
-  const nothing = await signInAs(env, "grant", { issues: [] });
-  assert.equal(nothing.status, 200);
-  assert.match(await nothing.text(), /Nothing yet\./);
-
-  const page = await signInAs(env, "grant", {
-    issues: [application("u_1", ["accepted"], "invited@example.com")],
-  });
-  const html = await page.text();
-  assert.equal(page.status, 200);
-  assert.match(html, /You're in, Ada\./);
-  assert.match(html, /up to \$2,000 of AI a month/);
-  // The invites go to the address on their application, not a newer one.
-  assert.match(html, /We invite invited@example\.com to our Claude team/);
-  assert.match(html, /<strong>Codex\.<\/strong>/);
-  assert.match(html, /<strong>More when you run out\.<\/strong>/);
-  assert.match(html, /<strong>Training\.<\/strong> A session every week/);
-  assert.doesNotMatch(html, /aw_|API|BASE_URL|The key/);
+  // A grant with no key_dollars is accounts only.
+  await setGrant("u_1", { status: "accepted", email: "ada@example.com" }, env);
+  const plain = await (await signIn(env, "grant")).text();
+  assert.match(plain, /<strong>Claude\.<\/strong>/);
+  assert.doesNotMatch(plain, /aw_|API|BASE_URL|The key/);
   assert.equal(await row(env, "SELECT * FROM keys"), null);
 
-  // The amount is the app's setting.
-  const more = await signInAs(
-    { ...env, GRANT_MONTHLY_DOLLARS: "3500" },
-    "grant",
-    { issues: [application("u_1", ["accepted"])] }
-  );
-  assert.match(await more.text(), /up to \$3,500 a month in all/);
-});
-
-test("the grant page needs no key store, and the old /key link shows it too", async () => {
-  const env = makeEnv();
-  delete env.DB;
-  delete env.LOGS;
-  for (const option of ["grant", "key"]) {
-    const page = await signInAs(env, option, {
-      issues: [application("u_1", ["accepted"])],
-    });
-    assert.equal(page.status, 200);
-    assert.match(await page.text(), /<strong>Claude\.<\/strong>/);
-  }
-});
-
-test("with the key label too, a creator also sees their key and that we keep everything", async () => {
-  const env = makeEnv();
-  // Another artist's accepted pitch that quotes this one's ID gives nothing.
-  const quoting = application("someone_else", ["accepted", "key"]);
-  quoting.body += "\n\n> **Gumroad user ID:** `u_1`";
-  const none = await signInAs(env, "key", { issues: [quoting] });
-  assert.match(await none.text(), /Nothing yet\./);
-  assert.equal(await row(env, "SELECT * FROM keys"), null);
-
-  const yes = await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted", "key"])],
-  });
-  const html = await yes.text();
+  await setGrant("u_1", { key_dollars: 10_000, issue: 12 }, env);
+  const html = await (await signIn(env, "key")).text();
   const key = await keyFor("u_1", 1, env.SESSION_SECRET);
   assert.match(html, /<strong>Claude\.<\/strong>/);
   assert.ok(html.includes(key));
@@ -774,55 +681,32 @@ test("with the key label too, a creator also sees their key and that we keep eve
     /Everything you send with this key, and every reply, is stored\./
   );
   assert.match(html, /ANTHROPIC_BASE_URL=https:\/\/antiwork\.com\/anthropic/);
-  const kept = await row(env, "SELECT * FROM keys");
-  assert.equal(kept.limit_micro, 10_000 * 1_000_000);
-  assert.equal(kept.issue, 12);
+  assert.notEqual(await row(env, "SELECT * FROM keys"), null);
 
-  // The next stage raises the limit of the same key.
-  const more = await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted", "key", "stage-1m"])],
-  });
-  assert.ok((await more.text()).includes(key));
-  assert.equal(
-    (await row(env, "SELECT limit_micro FROM keys")).limit_micro,
-    1_000_000 * 1_000_000
-  );
+  // More key_dollars is a higher limit on the same key.
+  await setGrant("u_1", { key_dollars: 1_000_000 }, env);
+  const more = await (await signIn(env, "key")).text();
+  assert.ok(more.includes(key));
+  assert.match(more, /\$1,000,000/);
 
-  // Without the key label the key stops, and the accounts stay.
-  const accounts = await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted"])],
-  });
-  const left = await accounts.text();
+  // Someone else's grant is not theirs.
+  const other = await (await signIn(env, "key", { uid: "u_2" })).text();
+  assert.match(other, /Nothing yet\./);
+  assert.ok(!other.includes(key));
+
+  // No key_dollars: the key is off the page, and the accounts stay.
+  await setGrant("u_1", { key_dollars: 0 }, env);
+  const left = await (await signIn(env, "key")).text();
   assert.match(left, /<strong>Claude\.<\/strong>/);
   assert.ok(!left.includes(key));
-  assert.notEqual(
-    (await row(env, "SELECT revoked_at FROM keys")).revoked_at,
-    null
-  );
-
-  // The label back brings the same key back; no longer accepted stops it.
-  await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted", "key"])],
-  });
-  assert.equal(
-    (await row(env, "SELECT revoked_at FROM keys")).revoked_at,
-    null
-  );
-  await signInAs(env, "key", { issues: [] });
-  assert.notEqual(
-    (await row(env, "SELECT revoked_at FROM keys")).revoked_at,
-    null
-  );
 });
 
 test("the key lists only the providers that have our key", async () => {
   const env = makeEnv();
+  await setGrant("u_1", { status: "accepted", key_dollars: 10_000 }, env);
   delete env.GOOGLE_API_KEY;
   delete env.DEEPSEEK_API_KEY;
-  const page = await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted", "key"])],
-  });
-  const html = await page.text();
+  const html = await (await signIn(env, "key")).text();
   assert.match(html, /of credits on your key, for Claude and GPT\./);
   assert.match(html, /ANTHROPIC_BASE_URL=/);
   assert.match(html, /OPENAI_BASE_URL=/);
@@ -831,9 +715,7 @@ test("the key lists only the providers that have our key", async () => {
   // With no provider open there is no key to show yet; the accounts are.
   delete env.ANTHROPIC_API_KEY;
   delete env.OPENAI_API_KEY;
-  const closed = await signInAs(env, "key", {
-    issues: [application("u_1", ["accepted", "key"])],
-  });
+  const closed = await signIn(env, "key");
   const waiting = await closed.text();
   assert.equal(closed.status, 200);
   assert.match(waiting, /Keys are not open yet/);
@@ -841,9 +723,14 @@ test("the key lists only the providers that have our key", async () => {
   assert.doesNotMatch(waiting, /aw_/);
 });
 
-test("the overview is for the listed accounts only, and shows the calls with their words", async () => {
+test("the overview is for the listed accounts only, and shows the grants and the calls with their words", async () => {
   const env = makeEnv();
   const key = await withKey(env);
+  await setGrant(
+    "u_2",
+    { name: "Grace <i>", email: "grace@example.com", status: "accepted" },
+    env
+  );
   upstream({ usage: { input_tokens: 1000, output_tokens: 500 } });
   await call(env, "/anthropic/v1/messages", {
     method: "POST",
@@ -854,7 +741,7 @@ test("the overview is for the listed accounts only, and shows the calls with the
     }),
   });
 
-  const stranger = await signInAs(env, "admin", { uid: "u_1" });
+  const stranger = await signIn(env, "admin", { uid: "u_1" });
   assert.equal(stranger.status, 404);
   const anonymous = await call(env, "/admin");
   assert.equal(anonymous.response.status, 302);
@@ -875,7 +762,7 @@ test("the overview is for the listed accounts only, and shows the calls with the
     302
   );
 
-  const boss = await signInAs(env, "admin", { uid: "boss" });
+  const boss = await signIn(env, "admin", { uid: "boss" });
   assert.equal(boss.status, 302);
   assert.equal(boss.headers.get("location"), "/admin");
   const cookie = boss.headers.get("set-cookie").split(";")[0];
@@ -885,10 +772,21 @@ test("the overview is for the listed accounts only, and shows the calls with the
   );
   const overview = await call(env, "/admin", { headers: { cookie } });
   assert.equal(overview.response.status, 200);
+  // The grants, with what is left to do for each.
+  assert.match(overview.text, /<h1>Grants<\/h1>/);
+  assert.match(overview.text, /Grace &lt;i&gt;/);
+  assert.match(
+    overview.text,
+    /invite grace@example\.com to the Claude team, then set claude to invited/
+  );
+  // The keys and their calls.
   assert.match(overview.text, /Ada/);
+  assert.match(overview.text, /issues\/7">#7<\/a>/);
   assert.match(overview.text, /claude-sonnet-5-5/);
   assert.match(overview.text, /Draw a &lt;b&gt;dragon&lt;\/b&gt;/);
   assert.match(overview.text, /\$0\.01/);
+  assert.match(overview.text, /\$10,000/);
+  assert.doesNotMatch(overview.text, /stopped/);
   const id = (await row(env, "SELECT id FROM requests")).id;
   const one = await call(env, `/admin/log/${id}`, { headers: { cookie } });
   assert.match(one.text, /Draw a &lt;b&gt;dragon&lt;\/b&gt;/);
@@ -897,26 +795,35 @@ test("the overview is for the listed accounts only, and shows the calls with the
       .status,
     404
   );
+
+  // A key whose grant has ended shows as stopped.
+  await setGrant("u_1", { status: "ended" }, env);
+  const after = await call(env, "/admin", { headers: { cookie } });
+  assert.match(after.text, /stopped/);
 });
 
-test("a label taken off stops the key at the next look, and a new stage raises its limit", async () => {
+test("with no key given out, the overview is the grants alone", async () => {
   const env = makeEnv();
-  const key = await withKey(env);
-  const github = (labels, status = 200) => {
-    const calls = [];
-    globalThis.fetch = async (url) => {
-      calls.push(String(url));
-      if (String(url).startsWith("https://api.github.com/")) {
-        return new Response(
-          JSON.stringify({ labels: labels.map((name) => ({ name })) }),
-          { status }
-        );
-      }
-      return new Response(
-        JSON.stringify({ usage: { prompt_tokens: 1, completion_tokens: 1 } })
-      );
-    };
-    return calls;
+  await setGrant("u_2", { email: "grace@example.com" }, env);
+  const boss = await signIn(env, "admin", { uid: "boss" });
+  const cookie = boss.headers.get("set-cookie").split(";")[0];
+  const overview = await call(env, "/admin", { headers: { cookie } });
+  assert.equal(overview.response.status, 200);
+  assert.match(overview.text, /<h1>Grants<\/h1>/);
+  assert.match(overview.text, /grace@example\.com/);
+  assert.match(overview.text, /decide on the pitch/);
+  assert.doesNotMatch(overview.text, /<h2>Keys<\/h2>|<h2>Models<\/h2>/);
+});
+
+test("a change to a grant holds at the next call through its key", async () => {
+  const env = makeEnv();
+  const key = await withKey(env, 1);
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    return new Response(
+      JSON.stringify({ usage: { prompt_tokens: 1, completion_tokens: 1 } })
+    );
   };
   const post = () =>
     call(env, "/deepseek/chat/completions", {
@@ -924,51 +831,29 @@ test("a label taken off stops the key at the next look, and a new stage raises i
       headers: { authorization: `Bearer ${key}` },
       body: JSON.stringify({ model: "deepseek-flash", messages: [] }),
     });
-  const old = (minutes) =>
-    env.DB.prepare("UPDATE keys SET checked_at = ?")
-      .bind(Date.now() - minutes * 60 * 1000)
-      .run();
-
-  // A fresh look asks GitHub nothing.
-  let calls = github(["accepted", "key"]);
   assert.equal((await post()).response.status, 200);
-  assert.ok(!calls.some((url) => url.includes("api.github.com")));
+  // Nothing but the provider is asked: the grant is in our own database.
+  assert.deepEqual(calls, ["https://api.deepseek.com/chat/completions"]);
 
-  // After five minutes it looks at the issue of the key, and takes the new stage.
-  await old(6);
-  calls = github(["accepted", "key", "stage-1m"]);
+  // Spent to the limit of $1, the key waits. More key_dollars and it goes on.
+  await env.DB.prepare("UPDATE keys SET spent_micro = ?").bind(1_000_000).run();
+  assert.equal((await post()).response.status, 402);
+  await setGrant(artist.uid, { key_dollars: 50 }, env);
   assert.equal((await post()).response.status, 200);
-  assert.ok(
-    calls.includes(
-      "https://api.github.com/repos/antiwork/artist-applications/issues/7"
-    )
-  );
-  assert.equal(
-    (await row(env, "SELECT limit_micro FROM keys")).limit_micro,
-    1_000_000 * 1_000_000
-  );
 
-  // GitHub down: the last look holds for an hour, then the key waits.
-  await old(6);
-  github([], 500);
+  // No key_dollars, a grant that ended, a grant not yet said yes to: the key
+  // stops, with no visit of the creator.
+  for (const change of [
+    { key_dollars: 0 },
+    { key_dollars: 50, status: "ended" },
+    { status: "applied" },
+  ]) {
+    await setGrant(artist.uid, change, env);
+    assert.equal((await post()).response.status, 401);
+  }
+  assert.equal(calls.length, 2);
+
+  // Running again, the same key works again.
+  await setGrant(artist.uid, { status: "accepted" }, env);
   assert.equal((await post()).response.status, 200);
-  await old(61);
-  calls = github([], 500);
-  assert.equal((await post()).response.status, 503);
-  assert.ok(!calls.includes("https://api.deepseek.com/chat/completions"));
-
-  // The key label is gone: the key stops, with no visit of the artist.
-  calls = github(["accepted"]);
-  assert.equal((await post()).response.status, 401);
-  assert.ok(!calls.includes("https://api.deepseek.com/chat/completions"));
-  assert.notEqual(
-    (await row(env, "SELECT revoked_at FROM keys")).revoked_at,
-    null
-  );
-
-  // Put back, it works again.
-  await old(6);
-  github(["accepted", "key"]);
-  assert.equal((await post()).response.status, 200);
-  assert.equal(typeof fresh, "function");
 });

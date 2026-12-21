@@ -7,18 +7,21 @@
 //   POST /apply/submit     file the application as a GitHub issue
 //   GET  /apply/sent       what they see once it is filed
 //   GET  /grant            what an accepted creator gets, after the same sign-in
-//   GET  /admin            Antiwork's overview of the keys
+//   GET  /admin            Antiwork's overview of the grants and the keys
+//   /api/grants            the grants, for whoever runs them (grants.js)
 //   /anthropic, /openai, /google, /deepseek   the key gateway (gateway.js)
 //
 // Everything else is the static site.
 //
-// Nothing about an applicant is stored here. The Gumroad access token is used
-// once in the callback and dropped; what the form needs afterwards is a signed
-// value that stays in the applicant's browser: a cookie that brings the form
-// back at /apply, and the same value in a hidden field that /apply/submit
-// reads.
+// The Gumroad access token is used once in the callback and dropped; what the
+// form needs afterwards is a signed value that stays in the applicant's
+// browser: a cookie that brings the form back at /apply, and the same value in
+// a hidden field that /apply/submit reads. What is kept of an application is
+// its issue (the pitch) and its row in the grants table (who they are, their
+// sales, and where their grant stands).
 
 import { gateway } from "./gateway.js";
+import { applied, grantsApi } from "./grants.js";
 import { adminLog, adminPage, grantPage, isAdmin } from "./keys.js";
 import { GUMROAD_WORDMARK_PATH } from "./marks.js";
 
@@ -196,6 +199,7 @@ label { display:block; margin-top:24px; font-weight:700; }
 textarea, input[type=url] { display:block; width:100%; margin-top:8px; padding:12px; font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:8px; }
 textarea { min-height:220px; resize:vertical; }
 textarea:focus, input:focus { outline:2px solid var(--fg); outline-offset:1px; }
+pre, code { font-family:inherit; }
 .choice { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
 .choice label { margin:0; font-weight:400; font-size:16px; border:1px solid var(--line); border-radius:999px; padding:6px 14px; cursor:pointer; }
 .choice input { accent-color:var(--fg); margin-right:6px; }
@@ -282,7 +286,7 @@ function ours(origin, env) {
 // Sends them to Gumroad to sign in. `option` is what they came for: one of
 // OPTIONS, "job", or "grant" and "admin", which are not applications (after
 // the sign-in they show an accepted creator their grant, and Antiwork the
-// overview of the keys). "key" is the old name of "grant".
+// overview of the grants and the keys). "key" is the old name of "grant".
 async function start(request, env, asked) {
   const option = asked === "key" ? "grant" : asked;
   const { origin } = new URL(request.url);
@@ -639,8 +643,20 @@ async function submit(request, env) {
       502
     );
   }
-  // It is filed. On to a page that a reload can't send a second time, and the
-  // form is gone from /apply.
+  // It is filed. A pitch for a grant also gets its row in the grants table,
+  // where the yes, the invites and the rest are kept from here on. The issue
+  // is the pitch either way, so a row that could not be written does not undo
+  // the application.
+  if (option === "idea") {
+    try {
+      const { number } = await response.json();
+      await applied(session, option, Number(number) || null, env);
+    } catch (error) {
+      console.error("grant row failed", session.uid, error);
+    }
+  }
+  // On to a page that a reload can't send a second time, and the form is gone
+  // from /apply.
   return new Response(null, {
     status: 303,
     headers: {
@@ -661,7 +677,8 @@ function sent(env) {
 
 const ui = { page, problem, escapeHtml };
 
-// The overview of the keys, for the Gumroad accounts of ADMIN_GUMROAD_IDS.
+// The overview of the grants and the keys, for the Gumroad accounts of
+// ADMIN_GUMROAD_IDS.
 async function admin(request, env, pathname) {
   const session = await verify(
     cookie(request, "apply_admin"),
@@ -704,6 +721,9 @@ export default {
     if (get && pathname === "/apply/sent") return sent(env);
     if (get && (pathname === "/admin" || pathname.startsWith("/admin/"))) {
       return admin(request, env, pathname);
+    }
+    if (pathname === "/api/grants" || pathname.startsWith("/api/grants/")) {
+      return grantsApi(request, env, pathname);
     }
     // Everything else is the static site, with its own page for what isn't
     // there.

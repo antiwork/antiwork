@@ -1,0 +1,352 @@
+// Who has a grant and where each part of it stands: one row for each creator,
+// by Gumroad user ID. The apply form writes the row. After that it is run
+// from outside, through /api/grants: whoever runs the grants (Gumclaw) reads
+// what is waiting, does it in Claude and ChatGPT, and writes back what it
+// did. The seats and their limits live in those two workspaces; this is the
+// record of them, and what the creator's own page (/grant) reads.
+import { store } from "./store.js";
+
+// The fields with a fixed set of values. The first of each is where a row
+// starts.
+export const STATES = {
+  status: ["applied", "accepted", "declined", "ended"],
+  claude: ["none", "invited", "active"],
+  codex: ["none", "invited", "active"],
+  training: ["none", "invited"],
+};
+// Whole dollars. The two extras are a month's limit on usage past the seat,
+// as set for this member in each workspace (null until it is set).
+// key_dollars is the credits on an API key, which most grants don't have (0).
+const DOLLARS = ["claude_extra_dollars", "codex_extra_dollars", "key_dollars"];
+const TEXT = { name: 200, email: 320, note: 2000 };
+const MAX_DOLLARS = 10_000_000;
+const API_FIELDS = [
+  ...Object.keys(STATES),
+  ...DOLLARS,
+  "issue",
+  "name",
+  "email",
+  "note",
+];
+const COLUMNS = [...API_FIELDS, "profile", "option", "net_cents", "applied_at"];
+
+const SEATS = [
+  ["claude", "Claude team"],
+  ["codex", "ChatGPT workspace"],
+];
+
+// What is left to do for a grant, in the order to do it. The API gives it
+// with each row, so the work can be read from the rows.
+export function todo(grant) {
+  const list = [];
+  if (grant.status === "applied") {
+    list.push("decide on the pitch, then set status to accepted or declined");
+  }
+  if (grant.status === "accepted") {
+    if (!grant.email) list.push("ask for an email address, then set email");
+    for (const [seat, place] of SEATS) {
+      if (grant[seat] === "none") {
+        if (grant.email) {
+          list.push(
+            `invite ${grant.email} to the ${place}, then set ${seat} to invited`
+          );
+        }
+      } else if (grant[seat] === "invited") {
+        list.push(
+          `check that they have joined the ${place}, then set ${seat} to active`
+        );
+      } else if (grant[`${seat}_extra_dollars`] === null) {
+        list.push(
+          `set their ${place} limit for usage past the seat, in dollars a month, then set ${seat}_extra_dollars`
+        );
+      }
+    }
+    if (grant.training === "none" && grant.email) {
+      list.push(
+        "invite them to the weekly training, then set training to invited"
+      );
+    }
+  }
+  if (grant.status === "declined" || grant.status === "ended") {
+    for (const [seat, place] of SEATS) {
+      if (grant[seat] !== "none") {
+        list.push(`remove them from the ${place}, then set ${seat} to none`);
+      }
+    }
+  }
+  return list;
+}
+
+// The credits on a creator's API key: their grant's, while it runs.
+export function keyDollars(grant) {
+  return grant && grant.status === "accepted"
+    ? Number(grant.key_dollars) || 0
+    : 0;
+}
+
+export async function grantOf(uid, env) {
+  const db = await store(env);
+  return db.prepare("SELECT * FROM grants WHERE uid = ?").bind(uid).first();
+}
+
+// Sets fields of a creator's grant, making the row if there is none, and
+// keeps what changed in grant_events. A note is kept with the change, and a
+// note alone is a line in the history too.
+export async function setGrant(
+  uid,
+  values,
+  env,
+  { actor = "api", now = Date.now() } = {}
+) {
+  const db = await store(env);
+  const before = await grantOf(uid, env);
+  if (!before) {
+    await db
+      .prepare("INSERT OR IGNORE INTO grants (uid, updated_at) VALUES (?, ?)")
+      .bind(uid, now)
+      .run();
+  }
+  const was = before || (await grantOf(uid, env));
+  const changed = {};
+  for (const column of COLUMNS) {
+    if (Object.hasOwn(values, column) && values[column] !== was[column]) {
+      changed[column] = values[column];
+    }
+  }
+  const sets = Object.keys(changed);
+  if (before && sets.length === 0 && !values.note) return was;
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE grants SET ${[...sets, "updated_at"].map((column) => `${column} = ?`).join(", ")} WHERE uid = ?`
+      )
+      .bind(...sets.map((column) => changed[column]), now, uid),
+    db
+      .prepare(
+        "INSERT INTO grant_events (uid, at, actor, changed, note) VALUES (?, ?, ?, ?, ?)"
+      )
+      .bind(uid, now, actor, JSON.stringify(changed), values.note || ""),
+  ]);
+  return grantOf(uid, env);
+}
+
+// The apply form's part: the row of someone who has just sent a pitch. A
+// creator whose grant is running keeps it, with the address their invites
+// went to; anyone else is "applied" again.
+export async function applied(session, option, issue, env, now = Date.now()) {
+  if (!(await store(env))) return null;
+  const before = await grantOf(session.uid, env);
+  const pitch = { option, issue, net_cents: session.net, applied_at: now };
+  const values =
+    before && before.status === "accepted"
+      ? pitch
+      : {
+          ...pitch,
+          status: "applied",
+          name: session.name || "",
+          email: session.email || "",
+          profile: session.url || "",
+        };
+  return setGrant(session.uid, values, env, { actor: "apply", now });
+}
+
+// What the API may set, checked: the values, or what is wrong with them.
+export function checked(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "Send a JSON object of the fields to set." };
+  }
+  const values = {};
+  for (const [field, value] of Object.entries(body)) {
+    if (Object.hasOwn(STATES, field)) {
+      if (!STATES[field].includes(value)) {
+        return { error: `${field} is one of: ${STATES[field].join(", ")}.` };
+      }
+      values[field] = value;
+    } else if (DOLLARS.includes(field)) {
+      const unset = value === null && field !== "key_dollars";
+      if (
+        !unset &&
+        !(Number.isInteger(value) && value >= 0 && value <= MAX_DOLLARS)
+      ) {
+        return {
+          error: `${field} is whole dollars${field === "key_dollars" ? "" : ", or null for not set"}.`,
+        };
+      }
+      values[field] = value;
+    } else if (field === "issue") {
+      if (value !== null && !(Number.isInteger(value) && value > 0)) {
+        return { error: "issue is the number of the pitch's issue, or null." };
+      }
+      values[field] = value;
+    } else if (Object.hasOwn(TEXT, field)) {
+      if (typeof value !== "string" || value.length > TEXT[field]) {
+        return {
+          error: `${field} is text of up to ${TEXT[field]} characters.`,
+        };
+      }
+      values[field] = value.trim();
+    } else {
+      return {
+        error: `There is no field "${field}". The fields are: ${API_FIELDS.join(", ")}.`,
+      };
+    }
+  }
+  if (values.email && !/^[^@\s]+@[^@\s]+$/.test(values.email)) {
+    return { error: "email is an email address." };
+  }
+  return { values };
+}
+
+const MIN_TOKEN = 24;
+const MAX_BODY = 10_000;
+const MAX_UID = 200;
+
+const iso = (at) => (at ? new Date(at).toISOString() : null);
+
+function shown(grant, env) {
+  return {
+    ...grant,
+    applied_at: iso(grant.applied_at),
+    updated_at: iso(grant.updated_at),
+    pitch: grant.issue
+      ? `https://github.com/${env.GITHUB_REPO}/issues/${grant.issue}`
+      : null,
+    todo: todo(grant),
+  };
+}
+
+function json(data, status = 200, headers = {}) {
+  return new Response(`${JSON.stringify(data, null, 2)}\n`, {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...headers,
+    },
+  });
+}
+
+async function digest(text) {
+  return new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
+  );
+}
+
+// Compares the digests, so that the time it takes says nothing of the token.
+async function same(a, b) {
+  const [left, right] = await Promise.all([digest(a), digest(b)]);
+  let differ = 0;
+  for (let i = 0; i < left.length; i += 1) differ |= left[i] ^ right[i];
+  return differ === 0;
+}
+
+// /api/grants, for whoever holds GRANTS_API_TOKEN:
+//
+//   GET  /api/grants          every grant; ?status=accepted, ?todo=1 (only those with something to do)
+//   GET  /api/grants/<uid>    one grant and its history
+//   POST /api/grants/<uid>    set fields (a JSON object). With an email it
+//                             makes the row of someone who never used the form.
+export async function grantsApi(request, env, pathname) {
+  const token = String(env.GRANTS_API_TOKEN || "");
+  const db = await store(env);
+  if (token.length < MIN_TOKEN || !db) {
+    return json({ error: "The grants API is not set up yet." }, 503);
+  }
+  const given = (request.headers.get("authorization") || "").replace(
+    /^Bearer\s+/i,
+    ""
+  );
+  if (!(await same(token, given))) {
+    return json(
+      { error: "Send the grants token as Authorization: Bearer <token>." },
+      401,
+      {
+        "www-authenticate": "Bearer",
+      }
+    );
+  }
+  const url = new URL(request.url);
+  const rest = pathname.slice("/api/grants".length);
+  const read = request.method === "GET";
+  const write = request.method === "POST" || request.method === "PATCH";
+
+  if (rest === "") {
+    if (!read)
+      return json({ error: "GET lists the grants." }, 405, { allow: "GET" });
+    const status = url.searchParams.get("status");
+    if (status !== null && !STATES.status.includes(status)) {
+      return json(
+        { error: `status is one of: ${STATES.status.join(", ")}.` },
+        400
+      );
+    }
+    const rows = (
+      await (
+        status
+          ? db
+              .prepare(
+                "SELECT * FROM grants WHERE status = ? ORDER BY updated_at DESC"
+              )
+              .bind(status)
+          : db.prepare("SELECT * FROM grants ORDER BY updated_at DESC")
+      ).all()
+    ).results.map((grant) => shown(grant, env));
+    const waiting = url.searchParams.get("todo") === "1";
+    return json({
+      grants: waiting ? rows.filter((grant) => grant.todo.length) : rows,
+    });
+  }
+
+  let uid = "";
+  try {
+    uid = decodeURIComponent(rest.slice(1));
+  } catch {
+    // Not an address of a grant; answered below.
+  }
+  if (!uid || uid.includes("/") || uid.length > MAX_UID) {
+    return json({ error: "There is nothing at this address." }, 404);
+  }
+  if (!read && !write) {
+    return json({ error: "GET reads a grant and POST sets its fields." }, 405, {
+      allow: "GET, POST, PATCH",
+    });
+  }
+  if (write) {
+    const text = await request.text();
+    let body;
+    try {
+      body = text.length <= MAX_BODY ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    const { values, error } = checked(body);
+    if (error) return json({ error }, 400);
+    // A mistyped ID must not become a row: a new one needs its address.
+    if (values.email || (await grantOf(uid, env))) {
+      await setGrant(uid, values, env);
+    }
+  }
+  const grant = await grantOf(uid, env);
+  if (!grant) {
+    return json(
+      {
+        error:
+          "There is no grant for this Gumroad user ID. To make one, set its email.",
+      },
+      404
+    );
+  }
+  const history = (
+    await db
+      .prepare(
+        "SELECT at, actor, changed, note FROM grant_events WHERE uid = ? ORDER BY id DESC LIMIT 100"
+      )
+      .bind(uid)
+      .all()
+  ).results.map((event) => {
+    const changed = JSON.parse(event.changed);
+    if (changed.applied_at) changed.applied_at = iso(changed.applied_at);
+    return { at: iso(event.at), by: event.actor, changed, note: event.note };
+  });
+  return json({ grant: shown(grant, env), history });
+}
