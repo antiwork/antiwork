@@ -37,6 +37,10 @@ The Apply link on the home page (`app/page.tsx`) goes to `/apply`, which the Wor
 
 Gumroad sends people back to the one redirect URI that its OAuth application has on file, and `OAUTH_REDIRECT_URI` in `wrangler.jsonc` must be that address. It is still `https://apply.antiwork.com/callback`, from when the apply flow was an app of its own; the Worker answers on that host too and hands people straight back to antiwork.com. To drop the old host: change the application's redirect URI in Gumroad to `https://antiwork.com/apply/callback`, set `OAUTH_REDIRECT_URI` to the same, and remove the `apply.antiwork.com` route.
 
+`/privacy` and `/terms` (`app/privacy`, `app/terms`) say what the flow collects and what a grant is, and the form links both next to its button. They are written from what the code does: when the sign-in, the form, the grants table or the key gateway changes what is kept, change those pages too.
+
+A link to the site unfurls into one card: `public/og.png` (1200 by 630, drawn from `docs/og-card.html`; the command to draw it again is at the top of that file), with its words in `worker/card.js`. The home page, `/privacy` and `/terms` carry it through `app/social.ts`. `/apply` and `/grant` send a person to Gumroad, so to a link reader (X, iMessage, Slack, LinkedIn and the like, by user agent) the Worker answers with a small page that carries the card instead.
+
 Run the tests with `pnpm test`.
 
 ## Grants
@@ -46,16 +50,20 @@ A grant is up to $2,000 of AI a month for an accepted creator, and it is all acc
 - **Claude.** A seat on our Claude Team plan.
 - **Codex.** A seat on our ChatGPT Business workspace, which Codex comes with.
 - **More when they run out.** Both plans let a member keep working past their seat's limit on credits, up to a monthly limit. Those limits are the rest of the $2,000.
-- **Training.** A session every week on working with AI, from subject-matter experts.
 
 The seats and limits live in those two workspaces. Where each creator's grant stands is a row in the `grants` table of the Worker's database (`worker/grants.js`). The apply form writes the row when a pitch is sent. From then on it is run through the API below, which is Gumclaw's job: read what is waiting, do it in Claude and ChatGPT, write back what was done. The creator reads the same row at `https://antiwork.com/grant` after signing in with Gumroad, and `https://antiwork.com/admin` lists every row with what is left to do.
+
+Gumclaw checks the applications every hour. It emails each applicant from `gumclaw@gumroad.com` (that the pitch is received, then that it is accepted or declined) and writes a summary of each pitch. Sahil or Gianfranco accepts or declines; nobody else does. The page an applicant sees after sending (`/apply/sent`) tells them they will hear by email from that address.
+
+There are `GRANT_SPOTS` grants for 2027 (`wrangler.jsonc`, 10). The home page shows how many are running (`GET /api/spots`). Once the accepted grants reach that number, `/apply` answers with a page that says the spots for 2027 are full, a pitch that is sent anyway is not filed, and the home page's Apply button says full. A grant that ends frees its spot.
+
+The `grants` table still has a `training` column, from when a grant came with a training session. It does not any more: nothing asks for the field or reads it.
 
 | Field                                         | Values                                     | What it is                                                                                          |
 | --------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `status`                                      | `applied`, `accepted`, `declined`, `ended` | The pitch is waiting, the grant is running, it was a no, or the grant is over                       |
 | `claude`, `codex`                             | `none`, `invited`, `active`                | Their seat on the Claude team, and on the ChatGPT workspace                                         |
 | `claude_extra_dollars`, `codex_extra_dollars` | whole dollars, or `null`                   | The monthly limit set for them on usage past the seat; `null` until it is set                       |
-| `training`                                    | `none`, `invited`                          | Whether they have the invites to the weekly training                                                |
 | `key_dollars`                                 | whole dollars                              | Credits on an API key (see Keys); `0` is no key                                                     |
 | `email`, `name`, `issue`, `note`              |                                            | Where their invites go, who they are, the number of their pitch's issue, anything worth remembering |
 
@@ -87,7 +95,6 @@ The API answers 503 until the repository secret `GRANTS_API_TOKEN` is set and a 
 1. Set `status` to `accepted`.
 2. Invite their `email` to the Claude team and to the ChatGPT workspace, and set `claude` and `codex` to `invited`. A seat is for one named person; accounts are never shared or pooled.
 3. When they have joined, set each to `active` and let them go past their seat, up to the rest of the $2,000 between the two. In Claude that is Organization settings > Usage: turn on usage credits for them and set their limit under "Spend limits by user" (if the organization doesn't show that, only the organization-wide limit applies). In ChatGPT it is the workspace's credits, with a monthly credit limit for the member. Write the two limits to `claude_extra_dollars` and `codex_extra_dollars`.
-4. Add them to the weekly training and set `training` to `invited`.
 
 To stop a grant, set `status` to `ended`. `todo` then asks for the two seats back, and their page says the grant has ended.
 

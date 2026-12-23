@@ -186,8 +186,13 @@ test("the work on a grant can be read off its row", () => {
   assert.deepEqual(todo({ ...grant, status: "accepted" }), [
     "invite ada@example.com to the Claude team, then set claude to invited",
     "invite ada@example.com to the ChatGPT workspace, then set codex to invited",
-    "invite them to the weekly training, then set training to invited",
   ]);
+  // There is no weekly training to invite anyone to.
+  assert.ok(
+    !todo({ ...grant, status: "accepted" }).some((step) =>
+      /training/.test(step)
+    )
+  );
   // Nobody can be invited without an address.
   assert.deepEqual(todo({ ...grant, status: "accepted", email: "" }), [
     "ask for an email address, then set email",
@@ -276,7 +281,7 @@ test("through the API a grant is read, said yes to, and followed to the end", as
   assert.equal(yes.status, 200);
   assert.equal(yes.data.grant.status, "accepted");
   assert.equal(yes.data.grant.note, "Said yes on Monday.");
-  assert.equal(yes.data.grant.todo.length, 3);
+  assert.equal(yes.data.grant.todo.length, 2);
   await api(env, "/u_2", { method: "PATCH", body: { status: "declined" } });
   assert.deepEqual(
     (await api(env, "?todo=1")).data.grants.map((grant) => grant.uid),
@@ -287,7 +292,8 @@ test("through the API a grant is read, said yes to, and followed to the end", as
     ["u_2"]
   );
 
-  // The invites, the seats, the limits and the training, as they are done.
+  // The invites, the seats and the limits, as they are done. `training` is
+  // from when a grant came with one: still taken, and asked for by nothing.
   await api(env, "/u_1", {
     method: "POST",
     body: { claude: "invited", codex: "invited", training: "invited" },
@@ -467,13 +473,10 @@ test("the grant page says where each part of the grant stands", async () => {
     /We'll invite work@example\.com to our ChatGPT workspace, which Codex comes with\./
   );
   assert.match(html, /<strong>More when you run out\.<\/strong>/);
-  assert.match(
-    html,
-    /<strong>Training\.<\/strong> A session every week[^<]*We'll email you the times\./
-  );
+  assert.doesNotMatch(html, /training|every week/i);
   assert.doesNotMatch(html, /aw_|API|BASE_URL|The key/);
 
-  // Invited to one, in the other, and on the training list.
+  // Invited to one and in the other. The old training field changes nothing.
   await setGrant(
     "u_1",
     { claude: "invited", codex: "active", training: "invited" },
@@ -488,7 +491,7 @@ test("the grant page says where each part of the grant stands", async () => {
     html,
     /You're in our ChatGPT workspace, which Codex comes with\. Sign in at <a href="https:\/\/chatgpt\.com">chatgpt\.com<\/a> with work@example\.com\./
   );
-  assert.match(html, /The times are in your inbox\./);
+  assert.doesNotMatch(html, /training|every week|The times/i);
   await setGrant("u_1", { claude: "active" }, env);
   ({ html } = await page());
   assert.match(html, /You're on our Claude team\. Sign in at/);
@@ -562,4 +565,184 @@ test("the public count is the running grants out of the spots, with no names", a
   await setGrant("a==", { status: "accepted" }, env);
   await setGrant("b==", { status: "applied" }, env);
   assert.deepEqual(await spots(), { taken: 1, total: 10 });
+});
+
+// Signed in as a seller over the bar: the session cookie the callback gives.
+async function sessionOf(env, path = "/apply") {
+  const full = { ...env, GUMROAD_CLIENT_ID: "id", GUMROAD_CLIENT_SECRET: "s" };
+  const started = await worker.fetch(new Request(`${ORIGIN}${path}`), full);
+  const state = new URL(started.headers.get("location")).searchParams.get(
+    "state"
+  );
+  globalThis.fetch = async (url) => {
+    const href = String(url);
+    const json = (data) => new Response(JSON.stringify(data));
+    if (href.endsWith("/oauth/token")) return json({ access_token: "tok" });
+    if (href.endsWith("/v2/user")) {
+      return json({ user: { user_id: "u_9", name: "Ada", email: "a@b.co" } });
+    }
+    if (href.includes("/v2/sales/summary")) {
+      return json({ net_cents: 5000000, gross_cents: 5000000 });
+    }
+    throw new Error(`unexpected fetch ${href}`);
+  };
+  const back = await worker.fetch(
+    new Request(
+      `${ORIGIN}/apply/callback?code=c&state=${encodeURIComponent(state)}`,
+      { headers: { cookie: `apply_state=${state}` } }
+    ),
+    full
+  );
+  return back.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .find((pair) => pair.startsWith("apply_session="));
+}
+
+test("when the grants are all given, /apply says the spots are full and takes no pitch", async () => {
+  const env = { ...makeEnv(), GRANT_SPOTS: "2" };
+  await setGrant("a==", { status: "accepted" }, env);
+  await setGrant("c==", { status: "applied" }, env);
+
+  // One spot left: the way to Gumroad, and the form after it.
+  const open = await worker.fetch(new Request(`${ORIGIN}/apply`), {
+    ...env,
+    GUMROAD_CLIENT_ID: "id",
+  });
+  assert.equal(open.status, 302);
+  const cookie = await sessionOf(env);
+  const form = await worker.fetch(
+    new Request(`${ORIGIN}/apply`, { headers: { cookie } }),
+    env
+  );
+  const session = (await form.text()).match(
+    /name="session" value="([^"]+)"/
+  )[1];
+
+  // The last one is given while that form is open.
+  await setGrant("b==", { status: "accepted" }, env);
+  const filed = [];
+  globalThis.fetch = async (url) => {
+    filed.push(String(url));
+    return new Response(JSON.stringify({ number: 7 }), { status: 201 });
+  };
+
+  // GET, signed in or not, with or without the option named: the page, and
+  // nobody is sent to Gumroad.
+  for (const [path, headers] of [
+    ["/apply", {}],
+    ["/apply/", {}],
+    ["/apply?option=idea", {}],
+    ["/apply?option=fulltime", {}],
+    ["/start", {}],
+    ["/apply", { cookie }],
+  ]) {
+    const response = await worker.fetch(
+      new Request(`${ORIGIN}${path}`, { headers }),
+      env
+    );
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("location"), null);
+    const html = await response.text();
+    assert.match(html, /<h1>Spots for 2027 are full\.<\/h1>/);
+    assert.match(html, /All 2 grants for 2027 are taken/);
+    assert.doesNotMatch(html, /<form|<textarea/);
+  }
+  const head = await worker.fetch(
+    new Request(`${ORIGIN}/apply`, { method: "HEAD" }),
+    env
+  );
+  assert.equal(head.status, 200);
+
+  // POST of the form that was open: told the same, and nothing is filed or
+  // written.
+  const sent = await worker.fetch(
+    new Request(`${ORIGIN}/apply/submit`, {
+      method: "POST",
+      body: new URLSearchParams({ session, option: "idea", pitch: "A game" }),
+    }),
+    env
+  );
+  assert.equal(sent.status, 409);
+  assert.match(await sent.text(), /Spots for 2027 are full\./);
+  assert.deepEqual(filed, []);
+  assert.equal(await grantOf("u_9", env), null);
+
+  // A creator with a grant still reaches it, and the count says full.
+  const grant = await worker.fetch(new Request(`${ORIGIN}/grant`), {
+    ...env,
+    GUMROAD_CLIENT_ID: "id",
+  });
+  assert.equal(grant.status, 302);
+  assert.deepEqual(
+    await (await worker.fetch(new Request(`${ORIGIN}/api/spots`), env)).json(),
+    { taken: 2, total: 2 }
+  );
+
+  // A grant that ends frees its spot.
+  await setGrant("b==", { status: "ended" }, env);
+  const again = await worker.fetch(
+    new Request(`${ORIGIN}/apply/submit`, {
+      method: "POST",
+      body: new URLSearchParams({ session, option: "idea", pitch: "A game" }),
+    }),
+    env
+  );
+  assert.equal(again.status, 303);
+  assert.equal(filed.length, 1);
+  assert.equal((await grantOf("u_9", env)).status, "applied");
+});
+
+test("full grants close only the grant: an open job still takes applications", async () => {
+  const env = {
+    ...makeEnv(),
+    GRANT_SPOTS: "1",
+    OPEN_OPTIONS: "idea,hourly",
+    GUMROAD_CLIENT_ID: "id",
+  };
+  await setGrant("a==", { status: "accepted" }, env);
+  const idea = await worker.fetch(new Request(`${ORIGIN}/apply`), env);
+  assert.match(await idea.text(), /Spots for 2027 are full\./);
+  const job = await worker.fetch(
+    new Request(`${ORIGIN}/apply?option=hourly`),
+    env
+  );
+  assert.equal(job.status, 302);
+  const cookie = await sessionOf(env, "/apply?option=hourly");
+  const form = await (
+    await worker.fetch(
+      new Request(`${ORIGIN}/apply?option=hourly`, { headers: { cookie } }),
+      env
+    )
+  ).text();
+  assert.match(form, /<input type="hidden" name="option" value="hourly">/);
+  assert.doesNotMatch(form, /I have my own idea/);
+});
+
+test("the form is not closed by a count that can't be made", async () => {
+  // No number of spots, and a database that fails.
+  const none = makeEnv();
+  await setGrant("a==", { status: "accepted" }, none);
+  const broken = {
+    ...makeEnv(),
+    GRANT_SPOTS: "1",
+    DB: {
+      batch: async () => {
+        throw new Error("down");
+      },
+    },
+  };
+  const realError = console.error;
+  console.error = () => {};
+  try {
+    for (const env of [none, broken]) {
+      const response = await worker.fetch(new Request(`${ORIGIN}/apply`), {
+        ...env,
+        GUMROAD_CLIENT_ID: "id",
+      });
+      assert.equal(response.status, 302);
+    }
+  } finally {
+    console.error = realError;
+  }
 });

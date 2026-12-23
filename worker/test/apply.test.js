@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { afterEach, test } from "node:test";
 import worker, { issueFor, progress, quote, sign, verify } from "../index.js";
+import { CARD, SITE } from "../card.js";
 
 const env = {
   SITE_URL: "https://antiwork.com",
@@ -283,7 +284,11 @@ test("submit files one labelled issue with the Gumroad context", async () => {
   assert.match(sent.headers.get("set-cookie"), /^apply_session=; .*Max-Age=0/);
   const done = await worker.fetch(new Request(`${ORIGIN}/apply/sent`), env);
   assert.equal(done.status, 200);
-  assert.match(await done.text(), /Sent\./);
+  const thanks = await done.text();
+  assert.match(thanks, /Sent\./);
+  // They are told how the answer comes.
+  assert.match(thanks, /hear from us by email/);
+  assert.match(thanks, /gumclaw@gumroad\.com/);
   const call = calls.find((c) => c.url.startsWith("https://api.github.com/"));
   assert.equal(
     call.url,
@@ -724,4 +729,129 @@ test("the app's config sends a person's navigation to the Worker", async () => {
     config,
     /^\s*"compatibility_flags": \[[^\]]*"assets_navigation_has_no_effect"/m
   );
+});
+
+// What X, iMessage, Slack and LinkedIn name themselves as when they read a
+// link to draw its preview.
+const LINK_READERS = [
+  "Twitterbot/1.0",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0",
+  "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+  "LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)",
+];
+
+function tag(html, name) {
+  const found = html.match(
+    new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)">`)
+  );
+  return found && found[1].replace(/&amp;/g, "&");
+}
+
+test("a shared /apply or /grant link unfurls into the card, not Gumroad's sign-in", async () => {
+  for (const agent of LINK_READERS) {
+    for (const path of ["/apply", "/apply/", "/grant", "/apply?option=idea"]) {
+      const response = await worker.fetch(
+        new Request(`${ORIGIN}${path}`, { headers: { "user-agent": agent } }),
+        env
+      );
+      assert.equal(response.status, 200, `${agent} ${path}`);
+      // Nothing of a sign-in is begun for a reader.
+      assert.equal(response.headers.get("set-cookie"), null);
+      const html = await response.text();
+      const at = path.startsWith("/grant") ? "/grant" : "/apply";
+      assert.equal(tag(html, "og:title"), CARD.title);
+      assert.equal(tag(html, "og:description"), CARD.description);
+      assert.equal(tag(html, "og:url"), `${SITE}${at}`);
+      assert.equal(tag(html, "og:image"), `${SITE}/og.png`);
+      assert.equal(tag(html, "og:image:width"), "1200");
+      assert.equal(tag(html, "og:image:height"), "630");
+      assert.equal(tag(html, "og:site_name"), "Antiwork");
+      assert.equal(tag(html, "twitter:card"), "summary_large_image");
+      assert.equal(tag(html, "twitter:image"), `${SITE}/og.png`);
+      assert.doesNotMatch(html, /noindex/);
+      // A person taken for a reader gets through by the button.
+      assert.ok(html.includes(`href="${at}?go=1"`));
+    }
+  }
+  const through = await worker.fetch(
+    new Request(`${ORIGIN}/apply?go=1`, {
+      headers: { "user-agent": "Twitterbot/1.0" },
+    }),
+    env
+  );
+  assert.equal(through.status, 302);
+  assert.match(through.headers.get("location"), /gumroad\.com\/oauth/);
+});
+
+test("a browser is sent to Gumroad as before, and the pages of the flow stay out of search", async () => {
+  fake();
+  const browser =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+  for (const path of ["/apply", "/grant"]) {
+    const response = await worker.fetch(
+      new Request(`${ORIGIN}${path}`, { headers: { "user-agent": browser } }),
+      env
+    );
+    assert.equal(response.status, 302);
+  }
+  const { response } = await signIn("idea");
+  const html = await response.text();
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  assert.doesNotMatch(html, /og:image/);
+});
+
+test("the card's picture is a 1200 by 630 PNG among the site's files, and the pages name the same card", async () => {
+  const png = await readFile(new URL("../../public/og.png", import.meta.url));
+  assert.equal(png.subarray(1, 4).toString(), "PNG");
+  assert.equal(png.readUInt32BE(16), CARD.width);
+  assert.equal(png.readUInt32BE(20), CARD.height);
+  assert.equal(CARD.image, "/og.png");
+  // Small enough for every reader (X stops at 5 MB; WhatsApp near 600 KB).
+  assert.ok(png.length < 600_000, `${png.length} bytes`);
+  const read = (path) =>
+    readFile(new URL(`../../${path}`, import.meta.url), "utf8");
+  for (const path of [
+    "app/page.tsx",
+    "app/privacy/page.tsx",
+    "app/terms/page.tsx",
+  ]) {
+    assert.match(await read(path), /export const metadata = social\(/, path);
+  }
+  assert.match(await read("app/layout.tsx"), /metadataBase: new URL\(SITE\)/);
+  assert.equal(SITE, "https://antiwork.com");
+});
+
+test("the form and every page of the flow link the terms and the privacy page", async () => {
+  fake();
+  const { response } = await signIn("idea");
+  const html = await response.text();
+  assert.match(
+    html,
+    /agree to the <a href="\/terms">terms<\/a>[^<]*<a href="\/privacy">privacy<\/a> page\.<\/p>\s*<button type="submit">/
+  );
+  const sent = await (
+    await worker.fetch(new Request(`${ORIGIN}/apply/sent`), env)
+  ).text();
+  assert.match(
+    sent,
+    /<a href="\/privacy">Privacy<\/a> · <a href="\/terms">Terms<\/a>/
+  );
+});
+
+test("nothing promises a weekly training any more", async () => {
+  const read = (path) =>
+    readFile(new URL(`../../${path}`, import.meta.url), "utf8");
+  for (const path of [
+    "app/page.tsx",
+    "app/privacy/page.tsx",
+    "app/terms/page.tsx",
+    "worker/keys.js",
+    "README.md",
+  ]) {
+    assert.doesNotMatch(
+      await read(path),
+      /weekly training|session every week/i,
+      path
+    );
+  }
 });
