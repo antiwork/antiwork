@@ -246,6 +246,17 @@ async function same(a, b) {
 //   GET  /api/grants/<uid>    one grant and its history
 //   POST /api/grants/<uid>    set fields (a JSON object). With an email it
 //                             makes the row of someone who never used the form.
+// The one public count: how many grants are running, out of GRANT_SPOTS.
+// The home page shows it. No names, no token.
+export async function spots(env) {
+  const db = await store(env);
+  if (!db) return json({ error: "No count." }, 503);
+  const row = await db
+    .prepare("SELECT COUNT(*) AS n FROM grants WHERE status = 'accepted'")
+    .first();
+  return json({ taken: Number(row.n), total: Number(env.GRANT_SPOTS) });
+}
+
 export async function grantsApi(request, env, pathname) {
   const token = String(env.GRANTS_API_TOKEN || "");
   const db = await store(env);

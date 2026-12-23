@@ -21,7 +21,7 @@
 // sales, and where their grant stands).
 
 import { gateway } from "./gateway.js";
-import { applied, grantsApi } from "./grants.js";
+import { applied, grantsApi, spots } from "./grants.js";
 import { adminLog, adminPage, grantPage, isAdmin } from "./keys.js";
 import { GUMROAD_WORDMARK_PATH } from "./marks.js";
 
@@ -722,6 +722,7 @@ export default {
     if (get && (pathname === "/admin" || pathname.startsWith("/admin/"))) {
       return admin(request, env, pathname);
     }
+    if (get && pathname === "/api/spots") return spots(env);
     if (pathname === "/api/grants" || pathname.startsWith("/api/grants/")) {
       return grantsApi(request, env, pathname);
     }
