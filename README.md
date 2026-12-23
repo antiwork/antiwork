@@ -35,7 +35,7 @@ Every pull request runs the Worker's tests and builds the pages. Every push to `
 
 The Apply link on the home page (`app/page.tsx`) goes to `/apply`, which the Worker answers (`worker/index.js`). It signs the applicant in with Gumroad, checks that their lifetime sales after refunds are over $1,000, shows the form at `/apply`, and files each submission as an issue in `antiwork/artist-applications`, labelled `studio-full-time`, `studio-hourly` or `fund-own-idea`. A pitch for a grant is also written as a row in the grants table (see Grants). `OPEN_OPTIONS` in `wrangler.jsonc` names the options that take applications; for now the grant (`idea`) is open and the two jobs (`fulltime`, `hourly`) are closed.
 
-Gumroad sends people back to the one redirect URI that its OAuth application has on file, and `OAUTH_REDIRECT_URI` in `wrangler.jsonc` must be that address. It is still `https://apply.antiwork.com/callback`, from when the apply flow was an app of its own; the Worker answers on that host too and hands people straight back to antiwork.com. To drop the old host: change the application's redirect URI in Gumroad to `https://antiwork.com/apply/callback`, set `OAUTH_REDIRECT_URI` to the same, and remove the `apply.antiwork.com` route.
+`OAUTH_REDIRECT_URI` in `wrangler.jsonc` must be a redirect URI that the Gumroad OAuth application has on file (`https://antiwork.com/apply/callback`). The Worker still answers on `apply.antiwork.com` for old links.
 
 `/privacy` and `/terms` (`app/privacy`, `app/terms`) say what the flow collects and what a grant is, and the form links both next to its button. They are written from what the code does: when the sign-in, the form, the grants table or the key gateway changes what is kept, change those pages too.
 

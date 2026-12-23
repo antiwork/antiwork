@@ -24,18 +24,14 @@
   },
   "routes": [
     { "pattern": "antiwork.com", "custom_domain": true },
-    // Where the apply flow used to live. It stays attached while the Gumroad
-    // application still sends people back to it (OAUTH_REDIRECT_URI below) and
-    // for links from before the move.
+    // Where the apply flow used to live. Kept for links from before the move.
     { "pattern": "apply.antiwork.com", "custom_domain": true },
   ],
   "vars": {
     "SITE_URL": "https://antiwork.com",
     // The address Gumroad sends people back to after they sign in. It must be
-    // the redirect URI that the Gumroad OAuth application has on file. Once
-    // that is changed to https://antiwork.com/apply/callback, change it here
-    // too; the apply.antiwork.com route above can then go.
-    "OAUTH_REDIRECT_URI": "https://apply.antiwork.com/callback",
+    // a redirect URI that the Gumroad OAuth application has on file.
+    "OAUTH_REDIRECT_URI": "https://antiwork.com/apply/callback",
     // Where submissions are filed, one GitHub issue each.
     "GITHUB_REPO": "antiwork/artist-applications",
     // $1,000 of lifetime Gumroad sales, net of refunds.
