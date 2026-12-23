@@ -50,8 +50,7 @@ function seat(name, grant, email) {
 // After the Gumroad sign-in from /grant: what this creator has been given,
 // and where each part stands. A grant is accounts, so that there is nothing
 // for them to set up: a seat on our Claude team and one on our ChatGPT
-// workspace (for Codex), more usage on both when a seat runs out, and the
-// weekly training. The few who build with the API also get their key.
+// workspace (for Codex), and more usage on both when a seat runs out. The few who build with the API also get their key.
 export async function grantPage(request, profile, env, ui) {
   if (!(await store(env))) {
     return ui.problem(
@@ -88,7 +87,6 @@ ${home}`
 <p><strong>Claude.</strong> ${seat("claude", grant, email)}</p>
 <p><strong>Codex.</strong> ${seat("codex", grant, email)}</p>
 <p><strong>More when you run out.</strong> When you hit a limit on either one, keep going. It's covered, up to ${monthly} a month in all.</p>
-<p><strong>Training.</strong> A session every week on working with AI, from people who do it for a living. ${grant.training === "invited" ? "The times are in your inbox." : "We'll email you the times."}</p>
 ${keyDollars(grant) ? await keySection(request, grant, env, ui) : ""}
 ${home}`
   );
@@ -246,11 +244,11 @@ ${recent
   return ui.page(
     "Grants",
     `${TABLE}<h1>Grants</h1>
-<table><tr><th>Creator</th><th>Pitch</th><th>Status</th><th>Claude</th><th>Codex</th><th>Training</th><th>To do</th><th>Changed (UTC)</th></tr>
+<table><tr><th>Creator</th><th>Pitch</th><th>Status</th><th>Claude</th><th>Codex</th><th>To do</th><th>Changed (UTC)</th></tr>
 ${grants
   .map(
     (grant) =>
-      `<tr><td>${e(who(grant))}${grant.name && grant.email ? `<br><span class="muted">${e(grant.email)}</span>` : ""}</td><td>${pitch(grant)}</td><td>${e(grant.status)}</td><td>${e(grant.claude)}</td><td>${e(grant.codex)}</td><td>${e(grant.training)}</td><td>${todo(grant).map(e).join("<br>")}</td><td style="white-space:nowrap">${when(grant.updated_at)}</td></tr>`
+      `<tr><td>${e(who(grant))}${grant.name && grant.email ? `<br><span class="muted">${e(grant.email)}</span>` : ""}</td><td>${pitch(grant)}</td><td>${e(grant.status)}</td><td>${e(grant.claude)}</td><td>${e(grant.codex)}</td><td>${todo(grant).map(e).join("<br>")}</td><td style="white-space:nowrap">${when(grant.updated_at)}</td></tr>`
   )
   .join("")}</table>
 ${keys.length || recent.length ? keysHtml : ""}`

@@ -2,7 +2,9 @@
 // Next export in out/, served as this Worker's assets); the Worker answers
 // what needs a server:
 //
-//   GET  /apply            sign in with Gumroad, then the application form
+//   GET  /apply            sign in with Gumroad, then the application form;
+//                          once the year's grants are all given, a page that
+//                          says so; for a link reader, the card (card.js)
 //   GET  /apply/callback   Gumroad sends them back; check lifetime sales
 //   POST /apply/submit     file the application as a GitHub issue
 //   GET  /apply/sent       what they see once it is filed
@@ -21,7 +23,8 @@
 // sales, and where their grant stands).
 
 import { gateway } from "./gateway.js";
-import { applied, grantsApi, spots } from "./grants.js";
+import { CARD, cardMeta, linkReader } from "./card.js";
+import { applied, full, grantsApi, spots } from "./grants.js";
 import { adminLog, adminPage, grantPage, isAdmin } from "./keys.js";
 import { GUMROAD_WORDMARK_PATH } from "./marks.js";
 
@@ -171,19 +174,24 @@ const W_MARK =
   '<svg viewBox="0 0 250 176" width="18.5" height="13" fill="currentColor" aria-hidden="true"><polygon points="0,0 62,176 125,0"/><polygon points="125,0 188,176 250,0"/></svg>';
 const GUMROAD_WORDMARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 157 22" width="157" height="22" fill="none" role="img" aria-label="Gumroad"><path fill="currentColor" d="${GUMROAD_WORDMARK_PATH}"/></svg>`;
 
-function page(title, body, status = 200) {
+// Where questions go, and where the emails about an application come from.
+const CONTACT = "gumclaw@gumroad.com";
+
+// `card` is the address of a page that a shared link unfurls from: it gets
+// the card's tags (card.js) and is not kept from being read.
+function page(title, body, status = 200, { card = "", site = "" } = {}) {
   const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
+${card ? cardMeta(site, card) : '<meta name="robots" content="noindex">'}
 <meta name="color-scheme" content="light dark">
 <title>${escapeHtml(title)} — Antiwork</title>
 <link rel="icon" href="/icon" type="image/png" sizes="32x32">
 <style>
-:root { --bg:#ffffff; --fg:#111111; --muted:#888888; --line:#e5e5e5; --card:#ffffff; }
-@media (prefers-color-scheme: dark) { :root { --bg:#0e0e10; --fg:#f3f3f5; --muted:#9a9aa3; --line:#2a2a30; --card:#18181b; } }
+:root { --bg:#ffffff; --fg:#111111; --muted:#888888; --small:#444444; --line:#e5e5e5; --card:#ffffff; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0e0e10; --fg:#f3f3f5; --muted:#9a9aa3; --small:#c6c6ce; --line:#2a2a30; --card:#18181b; } }
 * { box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; }
 body { margin:0; background:var(--bg); color:var(--fg); font:18px/1.5 ${FONT}; }
@@ -210,13 +218,19 @@ button, .button { display:inline-block; align-self:flex-start; margin-top:24px; 
 .card strong { font-size:22px; }
 .bar { margin-top:14px; height:12px; border-radius:999px; background:var(--line); overflow:hidden; }
 .bar div { height:100%; min-width:4px; border-radius:999px; background:var(--fg); }
-.gumroad { display:flex; margin-top:auto; padding-top:64px; color:var(--fg); }
+footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; margin-top:auto; padding-top:64px; }
+.gumroad { display:flex; color:var(--fg); }
+.small { margin:0; font-size:13px; line-height:1; color:var(--muted); }
+.small a, .terms a { color:var(--small); }
+.small a { text-decoration:none; }
+.terms { margin-top:24px; font-size:14px; color:var(--small); }
+.terms + button { margin-top:16px; }
 </style>
 </head>
 <body><main>
 <p class="brand"><a href="/">${W_MARK}Antiwork</a></p>
 ${body}
-<a class="gumroad" href="https://gumroad.com" aria-label="Gumroad">${GUMROAD_WORDMARK}</a>
+<footer><a class="gumroad" href="https://gumroad.com" aria-label="Gumroad">${GUMROAD_WORDMARK}</a><p class="small"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p></footer>
 </main></body></html>`;
   return new Response(html, {
     status,
@@ -287,12 +301,11 @@ function ours(origin, env) {
 // OPTIONS, "job", or "grant" and "admin", which are not applications (after
 // the sign-in they show an accepted creator their grant, and Antiwork the
 // overview of the grants and the keys). "key" is the old name of "grant".
-async function start(request, env, asked) {
+async function start(request, env, asked, open = openOptions(env)) {
   const option = asked === "key" ? "grant" : asked;
   const { origin } = new URL(request.url);
   // A "job" link leaves the two job paths for the form to ask about, with
   // neither picked for them.
-  const open = openOptions(env);
   const jobs = open.includes("fulltime") && open.includes("hourly");
   const chosen =
     option === "grant" ||
@@ -333,16 +346,71 @@ async function start(request, env, asked) {
   });
 }
 
+// The options that take applications at this moment: the open ones, less the
+// grant once the year's grants are all given (GRANT_SPOTS). `full` says that
+// this is why the grant is not among them.
+async function openNow(env) {
+  const open = openOptions(env);
+  if (!open.includes("idea") || !(await full(env))) {
+    return { open, full: false };
+  }
+  return { open: open.filter((key) => key !== "idea"), full: true };
+}
+
+// What someone who came for a grant gets once they are all given. Nothing is
+// asked of them and nothing is sent.
+function spotsFull(env, status = 200) {
+  const total = Number(env.GRANT_SPOTS);
+  return page(
+    "Full for 2027",
+    `<h1>Spots for 2027 are full.</h1>
+<p>All ${total} grants for 2027 are taken, so we are not taking applications. Nothing was sent.</p>
+<p>If you have a grant, it is at <a href="/grant">Your grant</a>.</p>
+<p><a href="${escapeHtml(env.SITE_URL)}">Back to antiwork.com</a></p>`,
+    status,
+    { card: "/apply", site: env.SITE_URL }
+  );
+}
+
+// What a link reader gets at /apply and /grant in place of the way to
+// Gumroad: a page that carries the card, so a shared link shows the grant and
+// not Gumroad's sign-in. A person who is taken for one still gets through:
+// the button's address skips this page.
+function unfurl(env, path) {
+  return page(
+    "Token grants for Gumroad creators",
+    `<h1>Token grants for Gumroad creators.</h1>
+<p>${escapeHtml(CARD.description)}</p>
+<p class="actions"><a class="button" href="${path}?go=1">Sign in with Gumroad</a><a href="${escapeHtml(env.SITE_URL)}">Back to antiwork.com</a></p>`,
+    200,
+    { card: path, site: env.SITE_URL }
+  );
+}
+
+// Whether to answer with the card: a link reader that did not come by the
+// card page's own button.
+function reads(request) {
+  return linkReader(request) && !new URL(request.url).searchParams.has("go");
+}
+
 // /apply: the form for someone who has signed in, and the way to Gumroad for
-// someone who hasn't.
+// someone who hasn't. Once the grants are all given, whoever came for one is
+// told so instead, signed in or not; a job that is open stays open.
 async function apply(request, env) {
   const option = new URL(request.url).searchParams.get("option");
-  if (!["grant", "key", "admin"].includes(option)) {
-    const token = cookie(request, "apply_session");
-    const session = await verify(token, env.SESSION_SECRET);
-    if (applicant(session)) return form(token, session, option, env);
+  if (["grant", "key", "admin"].includes(option)) {
+    return start(request, env, option);
   }
-  return start(request, env, option);
+  const now = await openNow(env);
+  const jobs = now.open.includes("fulltime") && now.open.includes("hourly");
+  if (now.full && !(now.open.includes(option) || (option === "job" && jobs))) {
+    return spotsFull(env);
+  }
+  const token = cookie(request, "apply_session");
+  const session = await verify(token, env.SESSION_SECRET);
+  if (applicant(session)) return form(token, session, option, now.open);
+  if (reads(request)) return unfurl(env, "/apply");
+  return start(request, env, option, now.open);
 }
 
 // A signed value is an applicant's session only if it carries what the
@@ -352,8 +420,7 @@ function applicant(session) {
   return Boolean(session && session.uid && Number.isFinite(session.net));
 }
 
-function form(token, session, picked, env) {
-  const open = openOptions(env);
+function form(token, session, picked, open) {
   const only = open.length === 1;
   const choices = open
     .map((key) => {
@@ -372,6 +439,7 @@ ${only ? `<input type="hidden" name="option" value="${open[0]}">` : `<label>Whic
 <textarea id="pitch" name="pitch" maxlength="${MAX_PITCH}" required></textarea>
 <label for="link">A link to your work (optional)</label>
 <input id="link" name="link" type="url" maxlength="${MAX_LINK}" placeholder="https://">
+<p class="terms">By sending this you agree to the <a href="/terms">terms</a>. What we keep is on the <a href="/privacy">privacy</a> page.</p>
 <button type="submit">Send it</button>
 </form>`
   );
@@ -590,6 +658,11 @@ async function submit(request, env) {
     );
   }
   const option = String(form.get("option") || "");
+  // The last grant can be given while a form is open. A pitch for one is then
+  // not filed: nothing is sent.
+  if (option === "idea" && (await openNow(env)).full) {
+    return spotsFull(env, 409);
+  }
   const pitch = String(form.get("pitch") || "").trim();
   let link = String(form.get("link") || "").trim();
   if (!openOptions(env).includes(option) || !pitch) {
@@ -671,6 +744,7 @@ function sent(env) {
   return page(
     "Sent",
     `<h1>Sent.</h1><p>We have it, with your Gumroad profile attached.</p>
+<p>You will hear from us by email, at the address of your Gumroad account: first that we have your pitch, then a yes or a no. The emails come from ${CONTACT}.</p>
 <p><a href="${escapeHtml(env.SITE_URL)}">Back to antiwork.com</a></p>`
   );
 }
@@ -712,6 +786,7 @@ export default {
     if (read && pathname === "/apply") return apply(request, env);
     // "/key" is what "/grant" was called when a grant was a key.
     if (read && (pathname === "/grant" || pathname === "/key")) {
+      if (reads(request)) return unfurl(env, "/grant");
       return start(request, env, "grant");
     }
     if (get && pathname === "/apply/callback") return callback(request, env);

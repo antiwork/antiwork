@@ -12,6 +12,9 @@ export const STATES = {
   status: ["applied", "accepted", "declined", "ended"],
   claude: ["none", "invited", "active"],
   codex: ["none", "invited", "active"],
+  // From when a grant came with a weekly training. It does not any more:
+  // nothing asks for this field or reads it, and the API still takes it so a
+  // caller that sets it is not refused.
   training: ["none", "invited"],
 };
 // Whole dollars. The two extras are a month's limit on usage past the seat,
@@ -60,11 +63,6 @@ export function todo(grant) {
           `set their ${place} limit for usage past the seat, in dollars a month, then set ${seat}_extra_dollars`
         );
       }
-    }
-    if (grant.training === "none" && grant.email) {
-      list.push(
-        "invite them to the weekly training, then set training to invited"
-      );
     }
   }
   if (grant.status === "declined" || grant.status === "ended") {
@@ -248,6 +246,27 @@ async function same(a, b) {
 //                             makes the row of someone who never used the form.
 // The one public count: how many grants are running, out of GRANT_SPOTS.
 // The home page shows it. No names, no token.
+// Whether every grant of the year is given: the running grants have reached
+// GRANT_SPOTS. The apply flow closes the grant on this (index.js). Without a
+// database or a number of spots there is nothing to count against, and a count
+// that fails does not close the form: a pitch too many is still only a pitch,
+// which a person decides on.
+export async function full(env) {
+  const total = Number(env.GRANT_SPOTS);
+  if (!Number.isInteger(total) || total < 1) return false;
+  try {
+    const db = await store(env);
+    if (!db) return false;
+    const row = await db
+      .prepare("SELECT COUNT(*) AS n FROM grants WHERE status = 'accepted'")
+      .first();
+    return Number(row.n) >= total;
+  } catch (error) {
+    console.error("spots count failed", error);
+    return false;
+  }
+}
+
 export async function spots(env) {
   const db = await store(env);
   if (!db) return json({ error: "No count." }, 503);
