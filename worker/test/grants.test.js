@@ -553,3 +553,13 @@ test("no page of the app falls back to a coding font", async () => {
   assert.match(html, /pre, code \{ font-family:inherit; \}/);
   assert.doesNotMatch(html, /monospace|ui-monospace|Menlo|Courier/i);
 });
+
+test("the public count is the running grants out of the spots, with no names", async () => {
+  const env = { ...makeEnv(), GRANT_SPOTS: "10" };
+  const spots = async () =>
+    (await worker.fetch(new Request(`${ORIGIN}/api/spots`), env)).json();
+  assert.deepEqual(await spots(), { taken: 0, total: 10 });
+  await setGrant("a==", { status: "accepted" }, env);
+  await setGrant("b==", { status: "applied" }, env);
+  assert.deepEqual(await spots(), { taken: 1, total: 10 });
+});

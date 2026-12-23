@@ -45,6 +45,9 @@
     // and limits themselves are set in Claude and ChatGPT ("Grants" in the
     // README); this is the number their grant page states.
     "GRANT_MONTHLY_DOLLARS": "2000",
+    // How many grants there are for 2027. The home page shows how many are
+    // taken (GET /api/spots).
+    "GRANT_SPOTS": "10",
     // The options that take applications now (keys of OPTIONS in
     // worker/index.js). The token grant ("idea") is open. The two jobs are
     // closed.

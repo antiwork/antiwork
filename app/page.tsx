@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Font } from "@/app/components/Font";
 import { GumroadWordmark } from "@/app/components/GumroadWordmark";
+import { Spots } from "@/app/components/Spots";
 
 export const metadata: Metadata = {
   title: "Antiwork — token grants for Gumroad creators",
@@ -62,13 +63,21 @@ export default function Home() {
         </a>
       </div>
 
-      <a
-        href="https://gumroad.com"
-        aria-label="Gumroad"
-        className="mt-auto flex pt-16 text-fg no-underline"
-      >
-        <GumroadWordmark height={22} />
-      </a>
+      <Spots />
+
+      {/* The footer: one quiet centered line, with the wordmark standing in for
+          the word Gumroad. The link's label reads the whole line. */}
+      <footer className="mt-auto flex justify-center pt-16">
+        <a
+          href="https://gumroad.com"
+          aria-label="A Gumroad project"
+          className="inline-flex items-center gap-[6px] rounded-sm text-[14px] leading-none text-muted-2 no-underline transition-colors hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-fg"
+        >
+          <span>A</span>
+          <GumroadWordmark height={13} />
+          <span>project</span>
+        </a>
+      </footer>
     </main>
   );
 }
