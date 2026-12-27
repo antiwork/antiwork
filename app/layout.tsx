@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { Analytics } from "@vercel/analytics/react";
 import { SITE } from "@/worker/card";
 
 export const metadata: Metadata = {
@@ -19,11 +18,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>
-        {children}
-        {/* Vercel Web Analytics only works when hosted on Vercel. */}
-        {process.env.VERCEL && <Analytics />}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
