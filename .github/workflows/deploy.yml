@@ -48,7 +48,7 @@ jobs:
       GRANTS_API_TOKEN: ${{ secrets.GRANTS_API_TOKEN }}
       # The key gateway: the provider keys that a creator's key spends on.
       # Each is optional, and a provider without one stays closed. The one for
-      # OpenRouter (DeepSeek and Google models) is part of every $200 grant.
+      # OpenRouter (DeepSeek and Google models) is part of every "plans" grant.
       OPENROUTER_API_KEY: ${{ secrets.GATEWAY_OPENROUTER_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.GATEWAY_ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.GATEWAY_OPENAI_API_KEY }}

@@ -176,7 +176,7 @@ test("a seller over $10K gets the form, with the option they picked", async () =
     /<strong>I want a full-time job at Antiwork Studios<\/strong><span class="hint">\$88K a year, remote, 35 hours a week, 20% time on your own game</
   );
   assert.match(html, /<strong>Up to \$2,000 a month<\/strong>/);
-  assert.match(html, /<strong>Up to \$200 a month<\/strong>/);
+  assert.doesNotMatch(html, /\$200\b/);
   assert.ok(!html.includes("<b>"), "the seller's name is escaped");
   const token = calls.find((call) => call.url.endsWith("/oauth/token"));
   assert.equal(token.init.body.get("client_secret"), "client-secret");
@@ -469,71 +469,63 @@ test("with only hourly open, every link lands on it and full time cannot be sent
   }
 });
 
-test("with both grants open, the form asks which one and picks none for them", async () => {
-  env.OPEN_OPTIONS = "idea,plans";
-  try {
-    fake();
-    // The Apply button of the home page, and an old link to a job.
-    for (const link of ["", "fulltime"]) {
-      const { back, response } = await signIn(link);
-      assert.equal(back.headers.get("location"), "/apply");
-      const html = await response.text();
-      assert.match(html, /<legend>Which grant\?<\/legend>/);
-      assert.match(
-        html,
-        /value="idea" required><span><strong>Up to \$2,000 a month<\/strong><span class="hint">[^<]*10 spots for 2027\.</
-      );
-      assert.match(
-        html,
-        /value="plans" required><span><strong>Up to \$200 a month<\/strong><span class="hint">[^<]*DeepSeek and Google models[^<]*more than 10 of these\.</
-      );
-      assert.match(html, /Which one you pick is part of how we decide\./);
-      // What a grant is for, by name.
-      assert.match(
-        html,
-        /It can be art, a film, a video game, music, a book, software, or something else\./
-      );
-      assert.doesNotMatch(html, / checked|Antiwork Studios/);
+test("the site offers one grant: an application for the $200 one is not filed", async () => {
+  // Even with the old setting, which named both.
+  for (const open of ["idea", "idea,plans"]) {
+    env.OPEN_OPTIONS = open;
+    try {
+      const calls = fake();
+      // The Apply button of the home page, and old links to the $200 grant
+      // and to a job.
+      let session;
+      for (const link of ["", "plans", "fulltime"]) {
+        const { response } = await signIn(link);
+        const html = await response.text();
+        assert.match(html, /<input type="hidden" name="option" value="idea">/);
+        assert.match(
+          html,
+          /It can be art, a film, a video game, music, a book, software, or something else\./
+        );
+        assert.doesNotMatch(html, /type="radio"|<legend>|\$200|DeepSeek/);
+        session = sessionFrom(html);
+      }
+      for (const fields of [{ option: "plans" }, {}]) {
+        const refused = await post({ session, ...fields, pitch: "A film" });
+        assert.equal(refused.status, 400);
+      }
+      const github = () => calls.filter((c) => c.url.includes("github"));
+      assert.equal(github().length, 0);
+
+      const sent = await post({ session, option: "idea", pitch: "A film" });
+      assert.equal(sent.status, 303);
+      assert.equal(github().length, 1);
+      const issue = JSON.parse(github()[0].init.body);
+      assert.ok(issue.title.endsWith(" · Up to $2,000 a month"));
+      assert.deepEqual(issue.labels, ["fund-own-idea"]);
+    } finally {
+      delete env.OPEN_OPTIONS;
     }
-    // A link to one of them opens the form with that one picked.
-    for (const [link, other] of [
-      ["idea", "plans"],
-      ["plans", "idea"],
-    ]) {
-      const { back, response } = await signIn(link);
-      assert.equal(back.headers.get("location"), `/apply?option=${link}`);
-      const html = await response.text();
-      assert.ok(html.includes(`value="${link}" checked required`));
-      assert.ok(html.includes(`value="${other}" required`));
-    }
-  } finally {
-    delete env.OPEN_OPTIONS;
   }
 });
 
-test("the issue says which grant a pitch is for, and one sent without a choice is not filed", async () => {
-  env.OPEN_OPTIONS = "idea,plans";
-  try {
-    const calls = fake();
-    const { response } = await signIn("");
-    const session = sessionFrom(await response.text());
-    const none = await post({ session, pitch: "A film about dragons" });
-    assert.equal(none.status, 400);
-    assert.match(await none.text(), /Pick an option and tell us/);
-    for (const [option, amount] of [
-      ["idea", "$2,000"],
-      ["plans", "$200"],
-    ]) {
-      const sent = await post({ session, option, pitch: "A film" });
-      assert.equal(sent.status, 303, option);
-      const issue = JSON.parse(calls[calls.length - 1].init.body);
-      assert.ok(issue.title.endsWith(` · Up to ${amount} a month`), option);
-      assert.ok(issue.body.startsWith(`**Option:** Up to ${amount} a month\n`));
-      assert.deepEqual(issue.labels, ["fund-own-idea"]);
-    }
-    assert.equal(calls.filter((c) => c.url.includes("github")).length, 2);
-  } finally {
-    delete env.OPEN_OPTIONS;
+test("the pages speak of one grant", async () => {
+  for (const path of [
+    "app/page.tsx",
+    "app/components/GrantActions.tsx",
+    "app/terms/page.tsx",
+    "app/privacy/page.tsx",
+    "worker/card.js",
+    "docs/og-card.html",
+  ]) {
+    const text = await readFile(
+      new URL(`../../${path}`, import.meta.url),
+      "utf8"
+    );
+    assert.doesNotMatch(
+      text,
+      /\$200\b|pick a\s+grant|grant\s+you\s+pick/i,
+      path
+    );
   }
 });
 

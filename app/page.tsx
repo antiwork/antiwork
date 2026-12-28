@@ -42,21 +42,12 @@ export default function Home() {
       </p>
 
       <p className="mt-4">
-        <strong className="font-bold">
-          Up to $200 a month, if Claude and ChatGPT plans are all you need.
-        </strong>{" "}
-        The same two seats with their normal limits, plus DeepSeek and Google
-        models for when you hit one. There may be more than 10 spots
-        for&nbsp;these.
-      </p>
-
-      <p className="mt-4">
         We&apos;ll host a training every two weeks on how to use these tools.
       </p>
 
       <p className="mt-4">
         To apply, you need to have made over $1,000 on Gumroad. Sign in with
-        Gumroad, pick a grant, and tell us what you want to&nbsp;make.
+        Gumroad and tell us what you want to&nbsp;make.
       </p>
 
       <GrantActions applyUrl={APPLY_URL} />

@@ -33,7 +33,7 @@ Every pull request runs the Worker's tests and builds the pages. Every push to `
 
 ## Applying
 
-The Apply link on the home page (`app/page.tsx`) goes to `/apply`, which the Worker answers (`worker/index.js`). It signs the applicant in with Gumroad, checks that their lifetime sales after refunds are over $1,000, shows the form at `/apply`, and files each submission as an issue in `antiwork/artist-applications`, labelled `studio-full-time`, `studio-hourly` or `fund-own-idea`. A pitch for a grant is also written as a row in the grants table (see Grants). `OPEN_OPTIONS` in `wrangler.jsonc` names the options that take applications; for now the two grants (`idea` for up to $2,000 a month, `plans` for up to $200) are open and the two jobs (`fulltime`, `hourly`) are closed. With more than one open, the form asks which.
+The Apply link on the home page (`app/page.tsx`) goes to `/apply`, which the Worker answers (`worker/index.js`). It signs the applicant in with Gumroad, checks that their lifetime sales after refunds are over $1,000, shows the form at `/apply`, and files each submission as an issue in `antiwork/artist-applications`, labelled `studio-full-time`, `studio-hourly` or `fund-own-idea`. A pitch for a grant is also written as a row in the grants table (see Grants). `OPEN_OPTIONS` in `wrangler.jsonc` names the options that take applications; for now the grant (`idea`) is open and the two jobs (`fulltime`, `hourly`) are closed. With more than one open, the form asks which.
 
 `OAUTH_REDIRECT_URI` in `wrangler.jsonc` must be a redirect URI that the Gumroad OAuth application has on file (`https://antiwork.com/apply/callback`). The Worker still answers on `apply.antiwork.com` for old links.
 
@@ -45,25 +45,20 @@ Run the tests with `pnpm test`.
 
 ## Grants
 
-A grant is AI for a creator to make something with: art, a film, a video game, music, a book, software. There are two. An applicant picks one on the form, and which one they pick is part of the decision.
+A grant is up to $2,000 of AI a month for a creator to make something with: art, a film, a video game, music, a book, software. It is a seat on our Claude Team plan and one on our ChatGPT Business workspace, which Codex comes with. Both plans let a member keep working past their seat's limit on credits, up to a monthly limit; those limits are the rest of the $2,000. It comes with a training on how to use these tools, which we host every two weeks.
 
-| `kind`  | On the form | Up to, a month | What it is                                                                                                                                                                                                                   |
-| ------- | ----------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `usage` | `idea`      | $2,000         | A seat on our Claude Team plan and one on our ChatGPT Business workspace, which Codex comes with. Both plans let a member keep working past their seat's limit on credits, up to a monthly limit; those limits are the rest. |
-| `plans` | `plans`     | $200           | The same two seats with usage past them turned off, and a key for DeepSeek and Google models (see Keys) with the rest on it.                                                                                                 |
-
-Both come with a training on how to use these tools, which we host every two weeks.
+That is the only grant the site offers, and every application is for it. Its row has the `kind` `usage`. The Worker also knows a second `kind`, `plans`: up to $200 a month, the same two seats with usage past them turned off, and a key for DeepSeek and Google models (see Keys) with the rest on it. The form offered it for a day in December 2026. Nobody can apply for one now; it can only be set through the API, and the API, the gateway and `/grant` still handle it.
 
 The seats and limits live in those two workspaces. Where each creator's grant stands is a row in the `grants` table of the Worker's database (`worker/grants.js`). The apply form writes the row when a pitch is sent. From then on it is run through the API below, which is Gumclaw's job: read what is waiting, do it in Claude and ChatGPT, write back what was done. The creator reads the same row at `https://antiwork.com/grant` after signing in with Gumroad, and `https://antiwork.com/admin` lists every row with what is left to do.
 
 Gumclaw checks the applications every hour. It emails each applicant from `gumclaw@gumroad.com` (that the pitch is received, then that it is accepted or declined) and writes a summary of each pitch. Sahil or Gianfranco accepts or declines; nobody else does. The page an applicant sees after sending (`/apply/sent`) tells them they will hear by email from that address.
 
-There are `GRANT_SPOTS` grants of up to $2,000 a month for 2027 (`wrangler.jsonc`, 10). The home page shows how many are running (`GET /api/spots`). Once the accepted ones reach that number, the form offers only the $200 grant, and a pitch for the $2,000 one that is sent anyway is not filed: it comes back to its writer, who can send it for the $200 one. A grant that ends frees its spot. The $200 grants have no set number, are not counted, and stay open. (With `plans` taken out of `OPEN_OPTIONS`, a full `/apply` says that the spots for 2027 are full.)
+There are `GRANT_SPOTS` grants for 2027 (`wrangler.jsonc`, 10). The home page shows how many are running (`GET /api/spots`). Once the accepted grants reach that number, the home page's Apply button says full, `/apply` answers with a page that says the spots for 2027 are full, and a pitch that is sent anyway is not filed: the page gives its writer the text back. A grant that ends frees its spot. `plans` grants are not counted.
 
 | Field                                         | Values                                     | What it is                                                                                                 |
 | --------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `status`                                      | `applied`, `accepted`, `declined`, `ended` | The pitch is waiting, the grant is running, it was a no, or the grant is over                              |
-| `kind`                                        | `usage`, `plans`                           | Which of the two grants it is. The form sets it; it can be changed at any time, before the yes too         |
+| `kind`                                        | `usage`, `plans`                           | The form always sets `usage`; `plans` is set only through the API                                          |
 | `claude`, `codex`                             | `none`, `invited`, `active`                | Their seat on the Claude team, and on the ChatGPT workspace                                                |
 | `claude_extra_dollars`, `codex_extra_dollars` | whole dollars, or `null`                   | The monthly limit set for them on usage past the seat; `null` until it is set, `0` on a `plans` one        |
 | `key_dollars`                                 | whole dollars                              | The limit of their API key: each month on a `plans` grant, once on a `usage` one (see Keys); `0` is no key |
@@ -95,7 +90,7 @@ The API answers 503 until the repository secret `GRANTS_API_TOKEN` is set and a 
 
 `todo` spells these out for each grant, in this order:
 
-1. Set `status` to `accepted`. To give them the other of the two grants than the one they asked for, set `kind` too.
+1. Set `status` to `accepted`.
 2. On a `plans` grant, set `key_dollars` to what their two seats leave of the $200 (see Keys). That opens their key.
 3. Invite their `email` to the Claude team and to the ChatGPT workspace, and set `claude` and `codex` to `invited`. A seat is for one named person; accounts are never shared or pooled.
 4. When they have joined, set each to `active`. On a `plans` grant, make sure usage past the seat is off for them in both, and write `0` to `claude_extra_dollars` and `codex_extra_dollars`. On a `usage` grant, let them go past their seat, up to the rest of the $2,000 between the two. In Claude that is Organization settings > Usage: turn on usage credits for them and set their limit under "Spend limits by user" (if the organization doesn't show that, only the organization-wide limit applies). In ChatGPT it is the workspace's credits, with a monthly credit limit for the member. Write the two limits to `claude_extra_dollars` and `codex_extra_dollars`.
