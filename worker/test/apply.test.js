@@ -143,10 +143,13 @@ test("HEAD on /apply redirects to Gumroad like GET", async () => {
   );
 });
 
-test("an unknown option falls back to the idea path", async () => {
+test("an unknown option picks nothing: the form asks", async () => {
   fake();
-  const { state } = await signIn("nonsense");
-  assert.equal((await verify(state, env.SESSION_SECRET)).option, "idea");
+  const { state, response } = await signIn("nonsense");
+  assert.equal((await verify(state, env.SESSION_SECRET)).option, "");
+  const html = await response.text();
+  assert.match(html, /Which option\?/);
+  assert.doesNotMatch(html, / checked/);
 });
 
 test("a seller over $10K gets the form, with the option they picked", async () => {
@@ -166,13 +169,14 @@ test("a seller over $10K gets the form, with the option they picked", async () =
   assert.match(html, /value="fulltime" checked/);
   assert.match(
     html,
-    /I want hourly work at Antiwork Studios <span class="muted">· \$50 an hour, up to 35 hours a week</
+    /<strong>I want hourly work at Antiwork Studios<\/strong><span class="hint">\$50 an hour, up to 35 hours a week</
   );
   assert.match(
     html,
-    /I want a full-time job at Antiwork Studios <span class="muted">· \$88K a year, remote, 35 hours a week, 20% time on your own game</
+    /<strong>I want a full-time job at Antiwork Studios<\/strong><span class="hint">\$88K a year, remote, 35 hours a week, 20% time on your own game</
   );
-  assert.match(html, /up to \$2,000 a month of Claude and Codex to build it/);
+  assert.match(html, /<strong>Up to \$2,000 a month<\/strong>/);
+  assert.match(html, /<strong>Up to \$200 a month<\/strong>/);
   assert.ok(!html.includes("<b>"), "the seller's name is escaped");
   const token = calls.find((call) => call.url.endsWith("/oauth/token"));
   assert.equal(token.init.body.get("client_secret"), "client-secret");
@@ -406,7 +410,7 @@ test("with only the fund open, a job link lands on the fund and a job cannot be 
   try {
     fake();
     const { response, state } = await signIn("fulltime");
-    assert.equal((await verify(state, env.SESSION_SECRET)).option, "idea");
+    assert.equal((await verify(state, env.SESSION_SECRET)).option, "");
     const html = await response.text();
     assert.match(html, /<input type="hidden" name="option" value="idea">/);
     assert.doesNotMatch(html, /Antiwork Studios|Which option/);
@@ -425,11 +429,11 @@ test("with the two jobs open and the grant closed, a grant link asks which job",
   try {
     fake();
     const { response, state } = await signIn("idea");
-    assert.equal((await verify(state, env.SESSION_SECRET)).option, "job");
+    assert.equal((await verify(state, env.SESSION_SECRET)).option, "");
     const html = await response.text();
     assert.match(html, /Which option\?/);
     assert.match(html, /Tell us about your work/);
-    assert.doesNotMatch(html, /I have my own idea| checked/);
+    assert.doesNotMatch(html, /a month<\/strong>| checked/);
     const session = html.match(/name="session" value="([^"]+)"/)[1];
     assert.equal(
       (await post({ session, option: "idea", pitch: "hi" })).status,
@@ -446,7 +450,10 @@ test("with only hourly open, every link lands on it and full time cannot be sent
     for (const link of ["job", "hourly", "idea", "fulltime"]) {
       fake();
       const { response, state } = await signIn(link);
-      assert.equal((await verify(state, env.SESSION_SECRET)).option, "hourly");
+      assert.equal(
+        (await verify(state, env.SESSION_SECRET)).option,
+        link === "hourly" ? "hourly" : ""
+      );
       const html = await response.text();
       assert.match(html, /<input type="hidden" name="option" value="hourly">/);
       assert.doesNotMatch(html, /Which option|full-time job|20% time/);
@@ -457,6 +464,74 @@ test("with only hourly open, every link lands on it and full time cannot be sent
         400
       );
     }
+  } finally {
+    delete env.OPEN_OPTIONS;
+  }
+});
+
+test("with both grants open, the form asks which one and picks none for them", async () => {
+  env.OPEN_OPTIONS = "idea,plans";
+  try {
+    fake();
+    // The Apply button of the home page, and an old link to a job.
+    for (const link of ["", "fulltime"]) {
+      const { back, response } = await signIn(link);
+      assert.equal(back.headers.get("location"), "/apply");
+      const html = await response.text();
+      assert.match(html, /<legend>Which grant\?<\/legend>/);
+      assert.match(
+        html,
+        /value="idea" required><span><strong>Up to \$2,000 a month<\/strong><span class="hint">[^<]*10 spots for 2027\.</
+      );
+      assert.match(
+        html,
+        /value="plans" required><span><strong>Up to \$200 a month<\/strong><span class="hint">[^<]*DeepSeek and Google models[^<]*more than 10 of these\.</
+      );
+      assert.match(html, /Which one you pick is part of how we decide\./);
+      // What a grant is for, by name.
+      assert.match(
+        html,
+        /It can be art, a film, a video game, music, a book, software, or something else\./
+      );
+      assert.doesNotMatch(html, / checked|Antiwork Studios/);
+    }
+    // A link to one of them opens the form with that one picked.
+    for (const [link, other] of [
+      ["idea", "plans"],
+      ["plans", "idea"],
+    ]) {
+      const { back, response } = await signIn(link);
+      assert.equal(back.headers.get("location"), `/apply?option=${link}`);
+      const html = await response.text();
+      assert.ok(html.includes(`value="${link}" checked required`));
+      assert.ok(html.includes(`value="${other}" required`));
+    }
+  } finally {
+    delete env.OPEN_OPTIONS;
+  }
+});
+
+test("the issue says which grant a pitch is for, and one sent without a choice is not filed", async () => {
+  env.OPEN_OPTIONS = "idea,plans";
+  try {
+    const calls = fake();
+    const { response } = await signIn("");
+    const session = sessionFrom(await response.text());
+    const none = await post({ session, pitch: "A film about dragons" });
+    assert.equal(none.status, 400);
+    assert.match(await none.text(), /Pick an option and tell us/);
+    for (const [option, amount] of [
+      ["idea", "$2,000"],
+      ["plans", "$200"],
+    ]) {
+      const sent = await post({ session, option, pitch: "A film" });
+      assert.equal(sent.status, 303, option);
+      const issue = JSON.parse(calls[calls.length - 1].init.body);
+      assert.ok(issue.title.endsWith(` · Up to ${amount} a month`), option);
+      assert.ok(issue.body.startsWith(`**Option:** Up to ${amount} a month\n`));
+      assert.deepEqual(issue.labels, ["fund-own-idea"]);
+    }
+    assert.equal(calls.filter((c) => c.url.includes("github")).length, 2);
   } finally {
     delete env.OPEN_OPTIONS;
   }
@@ -838,20 +913,37 @@ test("the form and every page of the flow link the terms and the privacy page", 
   );
 });
 
-test("nothing promises a weekly training any more", async () => {
+test("the training is every two weeks, wherever the site speaks of it", async () => {
   const read = (path) =>
     readFile(new URL(`../../${path}`, import.meta.url), "utf8");
   for (const path of [
     "app/page.tsx",
-    "app/privacy/page.tsx",
     "app/terms/page.tsx",
     "worker/keys.js",
     "README.md",
   ]) {
-    assert.doesNotMatch(
-      await read(path),
-      /weekly training|session every week/i,
-      path
-    );
+    const text = await read(path);
+    assert.match(text, /every\s+two\s+weeks/i, path);
+    // "Weekly" and "every week" were never true, and "biweekly" can mean twice
+    // a week.
+    assert.doesNotMatch(text, /weekly|every week\b|each week/i, path);
   }
+});
+
+test("the home page, the terms and the card name what a grant is for", async () => {
+  const read = async (path) =>
+    (await readFile(new URL(`../../${path}`, import.meta.url), "utf8")).replace(
+      /\s+/g,
+      " "
+    );
+  const home = await read("app/page.tsx");
+  assert.match(
+    home,
+    /to make art, films, video games, music, books and software/
+  );
+  assert.match(CARD.description, /art, films, video games, music, books/);
+  assert.match(
+    await read("app/terms/page.tsx"),
+    /art, a film, a video game, music, a book, software, or something else/
+  );
 });

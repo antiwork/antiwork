@@ -1,8 +1,8 @@
 // The pages for after a yes: what a creator's grant is and where it stands
-// (their accounts, and for a few a key), and the overview for Antiwork (the
-// grants, and who spends what through the keys).
-import { PROVIDERS, issueKey } from "./gateway.js";
-import { grantOf, keyDollars, todo } from "./grants.js";
+// (their accounts, their key, the training), and the overview for Antiwork
+// (the grants, and who spends what through the keys).
+import { PROVIDERS, issueKey, spentThisMonth, usedOf } from "./gateway.js";
+import { grantOf, keyDollars, monthlyDollars, todo } from "./grants.js";
 import { store } from "./store.js";
 
 const MICRO = 1_000_000;
@@ -14,6 +14,8 @@ export function money(micro) {
     maximumFractionDigits: value < 100 ? 2 : 0,
   })}`;
 }
+
+const whole = (dollars) => `$${Number(dollars).toLocaleString("en-US")}`;
 
 function bar(spent, limit) {
   const percent = limit > 0 ? Math.min(100, (spent / limit) * 100) : 0;
@@ -47,10 +49,28 @@ function seat(name, grant, email) {
   return (SEAT[name][grant[name]] || SEAT[name].none)(email);
 }
 
+// What each kind of grant is, in a sentence, and what to do when a seat runs
+// out.
+const KIND = {
+  usage: {
+    intro: (monthly) =>
+      `Your grant is up to ${monthly} of AI a month. It is all accounts, so there is nothing to set up.`,
+    limit: (monthly) =>
+      `<strong>More when you run out.</strong> When you hit a limit on either one, keep going. It's covered, up to ${monthly} a month in all.`,
+  },
+  plans: {
+    intro: (monthly) =>
+      `Your grant is up to ${monthly} of AI a month: a seat on Claude, a seat on ChatGPT, and a key for DeepSeek and Google models.`,
+    limit: () =>
+      `<strong>When you hit a limit.</strong> It resets by itself. Until then, use the other seat, or DeepSeek and Google models.`,
+  },
+};
+
 // After the Gumroad sign-in from /grant: what this creator has been given,
-// and where each part stands. A grant is accounts, so that there is nothing
-// for them to set up: a seat on our Claude team and one on our ChatGPT
-// workspace (for Codex), and more usage on both when a seat runs out. The few who build with the API also get their key.
+// and where each part stands. Every grant is a seat on our Claude team, one on
+// our ChatGPT workspace (for Codex) and the training. A "usage" grant has more
+// usage on both seats when they run out, and a key for the few who build with
+// the API; a "plans" grant has a key for DeepSeek and Google models.
 export async function grantPage(request, profile, env, ui) {
   if (!(await store(env))) {
     return ui.problem(
@@ -79,74 +99,140 @@ ${home}`
   }
   const email = e(grant.email || profile.email || "your Gumroad email");
   const name = grant.name || profile.name;
-  const monthly = `$${Number(env.GRANT_MONTHLY_DOLLARS || 2000).toLocaleString("en-US")}`;
+  const kind = KIND[grant.kind] || KIND.usage;
+  const monthly = whole(monthlyDollars(grant.kind, env));
   return ui.page(
     "Your grant",
     `<h1>You're in${name ? `, ${e(name)}` : ""}.</h1>
-<p>Your grant is up to ${monthly} of AI a month. It is all accounts, so there is nothing to set up.</p>
+<p>${kind.intro(monthly)}</p>
 <p><strong>Claude.</strong> ${seat("claude", grant, email)}</p>
 <p><strong>Codex.</strong> ${seat("codex", grant, email)}</p>
-<p><strong>More when you run out.</strong> When you hit a limit on either one, keep going. It's covered, up to ${monthly} a month in all.</p>
-${keyDollars(grant) ? await keySection(request, grant, env, ui) : ""}
+<p>${kind.limit(monthly)}</p>
+<p><strong>Training.</strong> Every two weeks we host a training on how to use these tools. ${grant.training === "invited" ? "The invite is in your inbox." : "We'll email you the dates."}</p>
+${await keySection(request, grant, env, ui)}
 ${home}`
   );
 }
 
-// The part of the grant page for a creator who builds with the API: their
-// key, what is used, and the addresses to use it at.
+const PRE =
+  "white-space:pre-wrap;word-break:break-all;font-size:14px;line-height:1.6;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card);margin:8px 0 0";
+
+// The part of the grant page about the key: what is used of it, the key, the
+// addresses to use it at, and what to ask it for. A "plans" grant always has
+// one, so its page says so while it is not there yet.
 async function keySection(request, grant, env, ui) {
-  const open = openProviders(env);
+  const plans = grant.kind === "plans";
+  if (!keyDollars(grant)) {
+    return plans
+      ? `<p><strong>DeepSeek and Google models.</strong> They come with a key. We're setting yours up, and it will be on this page.</p>`
+      : "";
+  }
+  const open = openProviders(env, grant.kind);
   if (open.length === 0) {
     return `<p><strong>Your key.</strong> Keys are not open yet. Come back soon.</p>`;
   }
   const { row, key } = await issueKey(grant, env);
   const origin = new URL(request.url).origin;
   const e = ui.escapeHtml;
+  const makers = listOf([
+    ...new Set(open.flatMap((name) => SETUP[name].makers)),
+  ]);
   const lines = open.flatMap((name) => [
     `${SETUP[name].base}=${origin}/${SETUP[name].path}`,
     `${SETUP[name].key}=${key}`,
   ]);
-  return `<div class="card"><strong>${money(row.limit_micro)}</strong><br><span class="muted">of credits on your key, for ${e(listOf(open.map((name) => SETUP[name].label)))}. They are once, not each month. ${money(row.spent_micro)} used.</span>${bar(row.spent_micro, row.limit_micro)}</div>
-<label for="key">The key</label>
+  const limit = whole(keyDollars(grant));
+  const used = usedOf(row);
+  return `<p><strong>${plans ? "DeepSeek and Google models." : "Your key."}</strong> Give the lines under your key to Claude Code or Codex, then ask for what you want, like a picture or a song.</p>
+<div class="card"><strong>${plans ? `${limit} a month` : limit}</strong><br><span class="muted">${
+    plans
+      ? `on your key, for ${e(makers)} models. ${money(used)} used this month. It starts again on the 1st.`
+      : `of credits on your key, for ${e(makers)} models. They are once, not each month. ${money(used)} used.`
+  }</span>${bar(used, row.limit_micro)}</div>
+<label for="key">Your key</label>
 <textarea id="key" readonly style="min-height:0" rows="2">${e(key)}</textarea>
-<p class="muted">Keep it to yourself. It works like a provider's own key, at these addresses:</p>
-<pre style="white-space:pre-wrap;word-break:break-all;font-size:14px;line-height:1.6;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card);margin:8px 0 0">${e(lines.join("\n"))}</pre>
+<p class="muted">Keep it to yourself. It works like a provider's own key, at ${open.length > 1 ? "these addresses" : "this address"}:</p>
+<pre style="${PRE}">${e(lines.join("\n"))}</pre>
+${open.includes("openrouter") ? modelList(origin, key, e) : ""}
 <div class="card"><strong style="font-size:16px">We keep everything.</strong><br><span class="muted">Everything you send with this key, and every reply, is stored. We read it to learn what people build. Don't send what you want kept from us.</span></div>`;
 }
 
-// What the key page shows for each provider: the model family, and the
+// Models to start with, by the names OpenRouter gives them. Every one is open
+// through the key (gateway.js); GET /openrouter/v1/models has them all.
+const FLASH = "deepseek/deepseek-v4.1-flash";
+const PRO = "deepseek/deepseek-v4-pro";
+const GEMINI = "google/gemini-3.8-flash";
+const MODELS = [
+  [FLASH, "Writes text and code, and costs the least"],
+  [PRO, "For harder text and code, but can't look at pictures"],
+  [GEMINI, "Reads pictures, sound and video"],
+  ["google/gemini-nano-banana-3", "Makes pictures"],
+  ["google/lyria-4", "Makes songs"],
+];
+
+// Claude Code asks for its models as Opus, Sonnet and Haiku, also for the
+// helpers it starts by itself, so each of the three names needs one of ours.
+// The one it starts on is FLASH: PRO refuses a conversation with a picture in
+// it.
+function modelList(origin, key, e) {
+  const claude = [
+    `export ANTHROPIC_BASE_URL=${origin}/openrouter`,
+    `export ANTHROPIC_AUTH_TOKEN=${key}`,
+    `export ANTHROPIC_MODEL=${FLASH}`,
+    `export ANTHROPIC_DEFAULT_OPUS_MODEL=${GEMINI}`,
+    `export ANTHROPIC_DEFAULT_SONNET_MODEL=${PRO}`,
+    `export ANTHROPIC_DEFAULT_HAIKU_MODEL=${FLASH}`,
+    "claude",
+  ];
+  return `<p class="muted">Models to ask for by name:</p>
+<table class="models">${MODELS.map(([name, what]) => `<tr><td>${e(name)}</td><td>${e(what)}</td></tr>`).join("")}</table>
+<p class="muted">To run Claude Code on DeepSeek, start it like this:</p>
+<pre style="${PRE}">${e(claude.join("\n"))}</pre>
+<p class="muted">To switch to a Google model, type /model.</p>`;
+}
+
+// What the key section shows for each provider: whose models it has, and the
 // variables a tool reads to reach it through the gateway.
 const SETUP = {
+  openrouter: {
+    makers: ["DeepSeek", "Google"],
+    base: "OPENROUTER_BASE_URL",
+    path: "openrouter/v1",
+    key: "OPENROUTER_API_KEY",
+  },
   anthropic: {
-    label: "Claude",
+    makers: ["Claude"],
     base: "ANTHROPIC_BASE_URL",
     path: "anthropic",
     key: "ANTHROPIC_API_KEY",
   },
   openai: {
-    label: "GPT",
+    makers: ["GPT"],
     base: "OPENAI_BASE_URL",
     path: "openai/v1",
     key: "OPENAI_API_KEY",
   },
   google: {
-    label: "Gemini",
+    makers: ["Google"],
     base: "GOOGLE_GEMINI_BASE_URL",
     path: "google",
     key: "GEMINI_API_KEY",
   },
   deepseek: {
-    label: "DeepSeek",
+    makers: ["DeepSeek"],
     base: "DEEPSEEK_BASE_URL",
     path: "deepseek",
     key: "DEEPSEEK_API_KEY",
   },
 };
 
-// The providers that have our key. The others answer 503, so the key page
-// does not show them.
-export function openProviders(env) {
-  return Object.keys(PROVIDERS).filter((name) => env[PROVIDERS[name].secret]);
+// The providers that have our key and that the key of a grant of this kind
+// opens. The others refuse, so the grant page does not show them.
+export function openProviders(env, kind) {
+  return Object.keys(PROVIDERS).filter(
+    (name) =>
+      env[PROVIDERS[name].secret] && (kind !== "plans" || PROVIDERS[name].plans)
+  );
 }
 
 function listOf(names) {
@@ -186,10 +272,16 @@ export async function adminPage(request, env, ui) {
   const keys = (
     await db
       .prepare(
-        "SELECT k.uid, k.spent_micro, g.name, g.email, g.issue, g.status, g.key_dollars, (SELECT COUNT(*) FROM requests r WHERE r.uid = k.uid) AS calls, (SELECT MAX(at) FROM requests r WHERE r.uid = k.uid) AS last FROM keys k LEFT JOIN grants g ON g.uid = k.uid ORDER BY k.spent_micro DESC"
+        "SELECT k.uid, k.spent_micro, k.month, k.month_micro, g.name, g.email, g.issue, g.status, g.kind, g.key_dollars, (SELECT COUNT(*) FROM requests r WHERE r.uid = k.uid) AS calls, (SELECT MAX(at) FROM requests r WHERE r.uid = k.uid) AS last FROM keys k LEFT JOIN grants g ON g.uid = k.uid ORDER BY k.spent_micro DESC"
       )
       .all()
-  ).results.map((key) => ({ ...key, limit_micro: keyDollars(key) * MICRO }));
+  ).results
+    .map((key) => ({
+      ...key,
+      limit_micro: keyDollars(key) * MICRO,
+      this_month: spentThisMonth(key),
+    }))
+    .sort((a, b) => b.this_month - a.this_month);
   const models = (
     await db
       .prepare(
@@ -214,15 +306,18 @@ export async function adminPage(request, env, ui) {
       ? `<a href="https://github.com/${e(env.GITHUB_REPO)}/issues/${Number(row.issue)}">#${Number(row.issue)}</a>`
       : "";
   const names = new Map(keys.map((key) => [key.uid, who(key)]));
-  const total = keys.reduce((sum, key) => sum + key.spent_micro, 0);
-  const granted = keys.reduce((sum, key) => sum + key.limit_micro, 0);
+  const sum = (field) => keys.reduce((total, key) => total + key[field], 0);
+  const limit = (key) =>
+    key.limit_micro
+      ? `${money(key.limit_micro)} ${key.kind === "plans" ? "a month" : "once"}`
+      : money(0);
   const keysHtml = `<h2>Keys</h2>
-<div class="card"><strong>${money(total)}</strong><br><span class="muted">spent of ${money(granted)} granted, by ${keys.length} ${keys.length === 1 ? "creator" : "creators"}.</span>${bar(total, granted)}</div>
-<table><tr><th>Creator</th><th>Pitch</th><th>Spent</th><th>Limit</th><th>Calls</th><th>Last call</th></tr>
+<div class="card"><strong>${money(sum("this_month"))}</strong><br><span class="muted">spent this month, by ${keys.length} ${keys.length === 1 ? "creator" : "creators"}. ${money(sum("spent_micro"))} in all.</span></div>
+<table><tr><th>Creator</th><th>Pitch</th><th>This month</th><th>In all</th><th>Limit</th><th>Calls</th><th>Last call</th></tr>
 ${keys
   .map(
     (key) =>
-      `<tr><td><a href="/admin?uid=${encodeURIComponent(key.uid)}">${e(who(key))}</a>${key.limit_micro ? "" : ' <span class="muted">· stopped</span>'}</td><td>${pitch(key)}</td><td class="n">${money(key.spent_micro)}</td><td class="n">${money(key.limit_micro)}</td><td class="n">${key.calls}</td><td>${when(key.last)}</td></tr>`
+      `<tr><td><a href="/admin?uid=${encodeURIComponent(key.uid)}">${e(who(key))}</a>${key.limit_micro ? "" : ' <span class="muted">· stopped</span>'}</td><td>${pitch(key)}</td><td class="n">${money(key.this_month)}</td><td class="n">${money(key.spent_micro)}</td><td class="n">${limit(key)}</td><td class="n">${key.calls}</td><td>${when(key.last)}</td></tr>`
   )
   .join("")}</table>
 <h2>Models</h2>
@@ -244,11 +339,11 @@ ${recent
   return ui.page(
     "Grants",
     `${TABLE}<h1>Grants</h1>
-<table><tr><th>Creator</th><th>Pitch</th><th>Status</th><th>Claude</th><th>Codex</th><th>To do</th><th>Changed (UTC)</th></tr>
+<table><tr><th>Creator</th><th>Pitch</th><th>Grant</th><th>Status</th><th>Claude</th><th>Codex</th><th>Training</th><th>To do</th><th>Changed (UTC)</th></tr>
 ${grants
   .map(
     (grant) =>
-      `<tr><td>${e(who(grant))}${grant.name && grant.email ? `<br><span class="muted">${e(grant.email)}</span>` : ""}</td><td>${pitch(grant)}</td><td>${e(grant.status)}</td><td>${e(grant.claude)}</td><td>${e(grant.codex)}</td><td>${todo(grant).map(e).join("<br>")}</td><td style="white-space:nowrap">${when(grant.updated_at)}</td></tr>`
+      `<tr><td>${e(who(grant))}${grant.name && grant.email ? `<br><span class="muted">${e(grant.email)}</span>` : ""}</td><td>${pitch(grant)}</td><td>${whole(monthlyDollars(grant.kind, env))}</td><td>${e(grant.status)}</td><td>${e(grant.claude)}</td><td>${e(grant.codex)}</td><td>${e(grant.training)}</td><td>${todo(grant, env).map(e).join("<br>")}</td><td style="white-space:nowrap">${when(grant.updated_at)}</td></tr>`
   )
   .join("")}</table>
 ${keys.length || recent.length ? keysHtml : ""}`

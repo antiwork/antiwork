@@ -31,13 +31,13 @@ const LINK =
   "border-fg transition-opacity hover:opacity-80 active:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg";
 
 // The two buttons and one quiet line under them: how many of the 2027 spots
-// are taken. When they are all taken, Apply is no longer a link and the line
-// says so. The Worker closes /apply by itself (worker/index.js); this is the
-// same count, shown before the click.
+// of the $2,000 grant are taken. The $200 grant has no number of spots, so
+// Apply stays a link when the others are gone. The line says it then, and the
+// form offers only the $200 grant (worker/index.js).
 //
 // The line keeps its height from the first paint, so nothing moves when the
 // count arrives, and it stays empty when the fetch fails: a wrong number is
-// never shown, and Apply stays a link that the Worker answers.
+// never shown.
 export function GrantActions({ applyUrl }: { applyUrl: string }) {
   const [spots, setSpots] = useState<Spots | null>(null);
 
@@ -55,42 +55,32 @@ export function GrantActions({ applyUrl }: { applyUrl: string }) {
   return (
     <>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-        {full ? (
-          <span
-            id="apply"
-            aria-disabled="true"
-            className={`${BUTTON} cursor-not-allowed border-pill-border text-muted`}
-          >
-            Full for 2027
-          </span>
-        ) : (
-          <a
-            id="apply"
-            href={applyUrl}
-            className={`${BUTTON} ${LINK} bg-fg text-bg`}
-          >
-            Apply
-          </a>
-        )}
         <a
-          href="/grant"
-          className={`${BUTTON} ${LINK} ${full ? "bg-fg text-bg" : "bg-bg text-fg"}`}
+          id="apply"
+          href={applyUrl}
+          className={`${BUTTON} ${LINK} bg-fg text-bg`}
         >
+          Apply
+        </a>
+        <a href="/grant" className={`${BUTTON} ${LINK} bg-bg text-fg`}>
           Your grant
         </a>
       </div>
       <p
         aria-live="polite"
-        className={`mt-4 h-[14px] text-center text-[14px] leading-none text-muted-2 transition-opacity duration-300 sm:text-left ${spots ? "opacity-100" : "opacity-0"}`}
+        className={`mt-[13px] min-h-5 text-center text-[14px] leading-5 text-muted-2 transition-opacity duration-300 sm:text-left ${spots ? "opacity-100" : "opacity-0"}`}
       >
         {spots === null ? null : full ? (
-          <>All {spots.total} spots for 2027 are taken.</>
+          <>
+            All {spots.total} of the $2,000 grants for 2027 are taken. The $200
+            grant is still open.
+          </>
         ) : (
           <>
             <span className="tabular-nums">
               {spots.taken}/{spots.total}
             </span>{" "}
-            spots taken for 2027
+            of the $2,000 grants taken for 2027
           </>
         )}
       </p>

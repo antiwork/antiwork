@@ -3,15 +3,16 @@
 // what needs a server:
 //
 //   GET  /apply            sign in with Gumroad, then the application form;
-//                          once the year's grants are all given, a page that
-//                          says so; for a link reader, the card (card.js)
+//                          once no grant is open, a page that says so; for a
+//                          link reader, the card (card.js)
 //   GET  /apply/callback   Gumroad sends them back; check lifetime sales
 //   POST /apply/submit     file the application as a GitHub issue
 //   GET  /apply/sent       what they see once it is filed
 //   GET  /grant            what an accepted creator gets, after the same sign-in
 //   GET  /admin            Antiwork's overview of the grants and the keys
 //   /api/grants            the grants, for whoever runs them (grants.js)
-//   /anthropic, /openai, /google, /deepseek   the key gateway (gateway.js)
+//   /openrouter, /anthropic, /openai, /google, /deepseek
+//                          the key gateway (gateway.js)
 //
 // Everything else is the static site.
 //
@@ -51,6 +52,9 @@ const COOKIE = "HttpOnly; Secure; SameSite=Lax";
 const CLEAR_STATE = `apply_state=; Path=/; Max-Age=0; ${COOKIE}`;
 const CLEAR_SESSION = `apply_session=; Path=/apply; Max-Age=0; ${COOKIE}`;
 
+// What an application can be for. `label` is the label its issue gets. `kind`
+// is which grant it is for (grants.js); a job has none. The numbers in the
+// words are the ones in wrangler.jsonc.
 export const OPTIONS = {
   fulltime: {
     label: "studio-full-time",
@@ -64,10 +68,20 @@ export const OPTIONS = {
   },
   idea: {
     label: "fund-own-idea",
-    title: "I have my own idea",
-    detail: "up to $2,000 a month of Claude and Codex to build it",
+    kind: "usage",
+    title: "Up to $2,000 a month",
+    detail:
+      "A seat on Claude and one on ChatGPT, for Codex. When you hit a limit on either, keep going. It's covered. 10 spots for 2027.",
+  },
+  plans: {
+    label: "fund-own-idea",
+    kind: "plans",
+    title: "Up to $200 a month",
+    detail:
+      "A seat on Claude and one on ChatGPT, for Codex. When you hit a limit on either, use DeepSeek and Google models. We may have room for more than 10 of these.",
   },
 };
+const grantsIn = (options) => options.filter((key) => OPTIONS[key].kind);
 
 const encoder = new TextEncoder();
 
@@ -208,9 +222,20 @@ textarea, input[type=url] { display:block; width:100%; margin-top:8px; padding:1
 textarea { min-height:220px; resize:vertical; }
 textarea:focus, input:focus { outline:2px solid var(--fg); outline-offset:1px; }
 pre, code { font-family:inherit; }
-.choice { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
-.choice label { margin:0; font-weight:400; font-size:16px; border:1px solid var(--line); border-radius:999px; padding:6px 14px; cursor:pointer; }
-.choice input { accent-color:var(--fg); margin-right:6px; }
+fieldset { min-width:0; margin:24px 0 0; padding:0; border:0; }
+legend { padding:0; font-weight:700; }
+.hint { margin:4px 0 0; font-size:14px; color:var(--small); }
+fieldset > .hint { margin-top:8px; }
+.choice { display:grid; gap:8px; margin-top:8px; }
+.choice label { display:flex; gap:12px; margin:0; padding:14px 16px; font-weight:400; border:1px solid var(--line); border-radius:12px; background:var(--card); cursor:pointer; }
+.choice label:has(input:checked) { border-color:var(--fg); box-shadow:inset 0 0 0 1px var(--fg); }
+.choice label:has(input:focus-visible) { outline:2px solid var(--fg); outline-offset:2px; }
+.choice input { flex:none; width:18px; height:18px; margin:5px 0 0; accent-color:var(--fg); }
+.choice input:focus { outline:none; }
+.choice strong, .choice .hint { display:block; }
+.models { width:100%; margin-top:8px; border-collapse:collapse; font-size:14px; }
+.models td { padding:6px 12px 6px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+.models td + td { padding-right:0; color:var(--small); }
 button, .button { display:inline-block; align-self:flex-start; margin-top:24px; padding:10px 22px; font:inherit; font-weight:700; color:var(--bg); background:var(--fg); border:1px solid var(--fg); border-radius:999px; cursor:pointer; text-decoration:none; }
 .actions { display:flex; flex-wrap:wrap; align-items:center; gap:20px; margin-top:24px; }
 .actions .button { margin-top:0; }
@@ -297,27 +322,19 @@ function ours(origin, env) {
     .includes(origin);
 }
 
-// Sends them to Gumroad to sign in. `option` is what they came for: one of
-// OPTIONS, "job", or "grant" and "admin", which are not applications (after
-// the sign-in they show an accepted creator their grant, and Antiwork the
-// overview of the grants and the keys). "key" is the old name of "grant".
+// Sends them to Gumroad to sign in. `asked` is what they came for: one of
+// OPTIONS, or "grant" and "admin", which are not applications (after the
+// sign-in they show an accepted creator their grant, and Antiwork the overview
+// of the grants and the keys). "key" is the old name of "grant".
 async function start(request, env, asked, open = openOptions(env)) {
   const option = asked === "key" ? "grant" : asked;
   const { origin } = new URL(request.url);
-  // A "job" link leaves the two job paths for the form to ask about, with
-  // neither picked for them.
-  const jobs = open.includes("fulltime") && open.includes("hourly");
+  // Anything else, a "job" link too, leaves the form to ask, with nothing
+  // picked for them.
   const chosen =
-    option === "grant" ||
-    option === "admin" ||
-    open.includes(option) ||
-    (option === "job" && jobs)
+    option === "grant" || option === "admin" || open.includes(option)
       ? option
-      : open.includes("idea")
-        ? "idea"
-        : jobs
-          ? "job"
-          : open[0];
+      : "";
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(16)));
   const state = await sign(
     {
@@ -347,8 +364,9 @@ async function start(request, env, asked, open = openOptions(env)) {
 }
 
 // The options that take applications at this moment: the open ones, less the
-// grant once the year's grants are all given (GRANT_SPOTS). `full` says that
-// this is why the grant is not among them.
+// $2,000 grant once its spots for the year are all taken (GRANT_SPOTS). `full`
+// says that this is why it is not among them. The $200 grant has no number of
+// spots, so it stays open.
 async function openNow(env) {
   const open = openOptions(env);
   if (!open.includes("idea") || !(await full(env))) {
@@ -357,8 +375,8 @@ async function openNow(env) {
   return { open: open.filter((key) => key !== "idea"), full: true };
 }
 
-// What someone who came for a grant gets once they are all given. Nothing is
-// asked of them and nothing is sent.
+// What someone who came for a grant gets once none is open. Nothing is asked
+// of them and nothing is sent.
 function spotsFull(env, status = 200) {
   const total = Number(env.GRANT_SPOTS);
   return page(
@@ -378,8 +396,8 @@ function spotsFull(env, status = 200) {
 // the button's address skips this page.
 function unfurl(env, path) {
   return page(
-    "Token grants for Gumroad creators",
-    `<h1>Token grants for Gumroad creators.</h1>
+    "Grants for Gumroad creators",
+    `<h1>Grants for Gumroad creators.</h1>
 <p>${escapeHtml(CARD.description)}</p>
 <p class="actions"><a class="button" href="${path}?go=1">Sign in with Gumroad</a><a href="${escapeHtml(env.SITE_URL)}">Back to antiwork.com</a></p>`,
     200,
@@ -394,8 +412,8 @@ function reads(request) {
 }
 
 // /apply: the form for someone who has signed in, and the way to Gumroad for
-// someone who hasn't. Once the grants are all given, whoever came for one is
-// told so instead, signed in or not; a job that is open stays open.
+// someone who hasn't. Once no grant is open, whoever came for one is told so
+// instead, signed in or not; a job that is open stays open.
 async function apply(request, env) {
   const option = new URL(request.url).searchParams.get("option");
   if (["grant", "key", "admin"].includes(option)) {
@@ -403,12 +421,18 @@ async function apply(request, env) {
   }
   const now = await openNow(env);
   const jobs = now.open.includes("fulltime") && now.open.includes("hourly");
-  if (now.full && !(now.open.includes(option) || (option === "job" && jobs))) {
+  if (
+    now.full &&
+    !grantsIn(now.open).length &&
+    !(now.open.includes(option) || (option === "job" && jobs))
+  ) {
     return spotsFull(env);
   }
   const token = cookie(request, "apply_session");
   const session = await verify(token, env.SESSION_SECRET);
-  if (applicant(session)) return form(token, session, option, now.open);
+  if (applicant(session)) {
+    return form(token, session, now, env, { picked: option });
+  }
   if (reads(request)) return unfurl(env, "/apply");
   return start(request, env, option, now.open);
 }
@@ -420,28 +444,63 @@ function applicant(session) {
   return Boolean(session && session.uid && Number.isFinite(session.net));
 }
 
-function form(token, session, picked, open) {
-  const only = open.length === 1;
+// The application form, for what is open now (openNow). With more than one
+// thing open it asks which, with `picked` chosen when they came for one. `late`
+// is what someone had written when the last $2,000 spot went before they sent
+// it: they get it back, with the grant that is still open.
+function form(token, session, now, env, { picked = "", late = null } = {}) {
+  const { open } = now;
+  const offered = grantsIn(open);
+  // The $2,000 spots are gone and the $200 grant is open: the form says which
+  // one it is for.
+  const taken =
+    now.full && offered.length
+      ? `All ${Number(env.GRANT_SPOTS)} spots at up to $2,000 a month are taken for 2027.`
+      : "";
   const choices = open
     .map((key) => {
-      const option = OPTIONS[key];
-      return `<label><input type="radio" name="option" value="${key}"${only || key === picked ? " checked" : ""} required>${escapeHtml(option.title)} <span class="muted">· ${escapeHtml(option.detail)}</span></label>`;
+      const { title, detail } = OPTIONS[key];
+      const checked = open.length === 1 || key === picked ? " checked" : "";
+      return `<label><input type="radio" name="option" value="${key}"${checked} required><span><strong>${escapeHtml(title)}</strong><span class="hint">${escapeHtml(detail)}</span></span></label>`;
     })
-    .join("");
+    .join("\n");
+  const which =
+    open.length > 1 || taken
+      ? `<fieldset>
+<legend>${offered.length === open.length ? "Which grant?" : "Which option?"}</legend>
+<div class="choice">
+${choices}
+</div>
+${offered.length > 1 ? '<p class="hint">Which one you pick is part of how we decide.</p>' : ""}
+</fieldset>`
+      : `<input type="hidden" name="option" value="${open[0]}">`;
+  const question = offered.length
+    ? {
+        ask: "What do you want to make?",
+        hint: "It can be art, a film, a video game, music, a book, software, or something else.",
+      }
+    : { ask: "Tell us about your work", hint: "" };
+  const heading = late
+    ? `<h1>Not sent yet.</h1>
+<p>${taken} The last one went while you were writing. What you wrote is below, and you can send it for the grant that is still open.</p>`
+    : `<h1>You're in${session.name ? `, ${escapeHtml(session.name)}` : ""}.</h1>`;
   return page(
     "Apply",
-    `<h1>You're in${session.name ? `, ${escapeHtml(session.name)}` : ""}.</h1>
+    `${heading}
 <p><strong>${dollars(session.net)}</strong> in lifetime Gumroad sales, after refunds. We attach this and your Gumroad profile to what you send.</p>
+${taken && !late ? `<p>${taken} The other grant is still open.</p>` : ""}
 <form method="post" action="/apply/submit">
 <input type="hidden" name="session" value="${escapeHtml(token)}">
-${only ? `<input type="hidden" name="option" value="${open[0]}">` : `<label>Which option?</label>\n<div class="choice">${choices}</div>`}
-<label for="pitch">${open.includes("idea") ? "What do you want to make?" : "Tell us about your work"}</label>
-<textarea id="pitch" name="pitch" maxlength="${MAX_PITCH}" required></textarea>
+${which}
+<label for="pitch">${question.ask}</label>
+${question.hint ? `<p class="hint" id="hint">${question.hint}</p>` : ""}
+<textarea id="pitch" name="pitch" maxlength="${MAX_PITCH}"${question.hint ? ' aria-describedby="hint"' : ""} required>${escapeHtml(late ? late.pitch : "")}</textarea>
 <label for="link">A link to your work (optional)</label>
-<input id="link" name="link" type="url" maxlength="${MAX_LINK}" placeholder="https://">
+<input id="link" name="link" type="url" maxlength="${MAX_LINK}" placeholder="https://" value="${escapeHtml(late ? late.link : "")}">
 <p class="terms">By sending this you agree to the <a href="/terms">terms</a>. What we keep is on the <a href="/privacy">privacy</a> page.</p>
 <button type="submit">Send it</button>
-</form>`
+</form>`,
+    late ? 409 : 200
   );
 }
 
@@ -641,13 +700,14 @@ export function issueFor(session, option, pitch, link) {
 }
 
 async function submit(request, env) {
-  let form;
+  let fields;
   try {
-    form = await request.formData();
+    fields = await request.formData();
   } catch {
     return problem("That didn't send", "Start again.", env, 400, "/apply");
   }
-  const session = await verify(form.get("session"), env.SESSION_SECRET);
+  const token = fields.get("session");
+  const session = await verify(token, env.SESSION_SECRET);
   if (!applicant(session)) {
     return problem(
       "That page has expired",
@@ -657,14 +717,19 @@ async function submit(request, env) {
       "/apply"
     );
   }
-  const option = String(form.get("option") || "");
-  // The last grant can be given while a form is open. A pitch for one is then
-  // not filed: nothing is sent.
-  if (option === "idea" && (await openNow(env)).full) {
-    return spotsFull(env, 409);
+  const option = String(fields.get("option") || "");
+  const pitch = String(fields.get("pitch") || "").trim();
+  let link = String(fields.get("link") || "").trim();
+  // The last $2,000 spot can go while a form is open. A pitch for one is then
+  // not filed: it goes back to them with the grant that is still open.
+  if (option === "idea") {
+    const now = await openNow(env);
+    if (now.full) {
+      return grantsIn(now.open).length
+        ? form(token, session, now, env, { late: { pitch, link } })
+        : spotsFull(env, 409);
+    }
   }
-  const pitch = String(form.get("pitch") || "").trim();
-  let link = String(form.get("link") || "").trim();
   if (!openOptions(env).includes(option) || !pitch) {
     return problem(
       "Something is missing",
@@ -720,10 +785,11 @@ async function submit(request, env) {
   // where the yes, the invites and the rest are kept from here on. The issue
   // is the pitch either way, so a row that could not be written does not undo
   // the application.
-  if (option === "idea") {
+  const { kind } = OPTIONS[option];
+  if (kind) {
     try {
       const { number } = await response.json();
-      await applied(session, option, Number(number) || null, env);
+      await applied(session, { option, kind }, Number(number) || null, env);
     } catch (error) {
       console.error("grant row failed", session.uid, error);
     }

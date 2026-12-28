@@ -8,14 +8,14 @@ export const SITE = "https://antiwork.com";
 
 export const CARD = {
   siteName: "Antiwork",
-  title: "Antiwork — token grants for Gumroad creators",
+  title: "Antiwork — grants for Gumroad creators",
   description:
-    "Up to $2,000 a month of Claude and Codex to build your own idea. To apply, you need to have made over $1,000 on Gumroad.",
+    "Make art, films, video games, music, books or software with up to $2,000 a month of Claude and Codex. To apply, you need to have made over $1,000 on Gumroad.",
   // public/og.png, drawn from docs/og-card.html.
   image: "/og.png",
   width: 1200,
   height: 630,
-  alt: "Antiwork: $2,000 a month of Claude and Codex for Gumroad creators",
+  alt: "Antiwork: grants for Gumroad creators, up to $2,000 a month of Claude and Codex to make art, films, video games, music, books and software",
 };
 
 function attribute(value) {
