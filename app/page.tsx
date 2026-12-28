@@ -23,14 +23,16 @@ export default function Home() {
           '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif',
       }}
     >
-      <p id="top">
+      {/* A div, not a <p>: the mark is made of divs, and a browser ends a <p>
+          at the first one, which breaks this line until the script runs. */}
+      <div id="top">
         <span className="mr-[5px] inline-flex align-baseline">
           <Font text="W" color="var(--fg)" size={13} />
         </span>
         <strong className="font-bold">Antiwork</strong> gives grants to Gumroad
         creators to make art, films, video games, music, books and software
         with&nbsp;AI.
-      </p>
+      </div>
 
       <p className="mt-4">
         <strong className="font-bold">Up to $2,000 a month.</strong> A seat on
