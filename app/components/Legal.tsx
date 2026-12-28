@@ -24,7 +24,8 @@ export function Legal({
           '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif',
       }}
     >
-      <p>
+      {/* A div, not a <p>: see the first line of app/page.tsx. */}
+      <div>
         <Link
           href="/"
           className="rounded-sm font-bold text-fg no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-fg"
@@ -34,7 +35,7 @@ export function Legal({
           </span>
           Antiwork
         </Link>
-      </p>
+      </div>
       <h1 className="mt-4 font-bold">{title}</h1>
       <p className="mt-1 text-[14px] text-muted-2">Last changed {changed}.</p>
       {children}
