@@ -979,7 +979,14 @@ test("the key of a $200 grant opens DeepSeek and Google models, and no other pro
     choices: [{ message: { content: "Bzz." } }],
     usage: { prompt_tokens: 100, completion_tokens: 20, cost: 0.0012341 },
   });
-  for (const path of ["/anthropic/v1/messages", "/openai/v1/responses"]) {
+  // We have a key at each of these. The privacy page says that every call of a
+  // $200 grant's key goes through OpenRouter.
+  for (const path of [
+    "/anthropic/v1/messages",
+    "/openai/v1/responses",
+    "/google/v1beta/models/gemini-4-neon:generateContent",
+    "/deepseek/chat/completions",
+  ]) {
     const refused = await call(env, path, {
       method: "POST",
       headers: { authorization: `Bearer ${key}` },
@@ -1024,20 +1031,6 @@ test("the key of a $200 grant opens DeepSeek and Google models, and no other pro
   );
   assert.ok(![...env.LOGS.objects.values()].join().includes("real-openrouter"));
 
-  // Google's and DeepSeek's own addresses are open to it when we have a key
-  // there.
-  for (const [path, model] of [
-    ["/deepseek/chat/completions", "deepseek-flash"],
-    ["/google/v1beta/models/gemini-4-neon:generateContent", undefined],
-  ]) {
-    const opened = await call(env, path, {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model }),
-    });
-    assert.equal(opened.response.status, 200, path);
-  }
-
   // The key of a $2,000 grant opens it too, next to the others.
   await setGrant(artist.uid, { kind: "usage" }, env);
   const other = await ask(env, key, { model: "google/gemini-3.8-flash" });
@@ -1065,6 +1058,12 @@ test("at OpenRouter a key opens only DeepSeek and Google models by name, and non
     { model: ["google/gemini-3.8-flash", "openai/gpt-6-luna"] },
     { model: [["google/gemini-3.8-flash"]] },
     { model: { toString: "google/x" } },
+    {
+      model: "google/gemini-3.8-flash",
+      fallbacks: [{ model: "anthropic/claude-opus-5.5" }],
+    },
+    { model: "google/gemini-3.8-flash", fallbacks: [{}] },
+    { model: "google/gemini-3.8-flash", fallbacks: "default" },
   ]) {
     for (const path of ["chat/completions", "responses", "messages"]) {
       const refused = await ask(env, key, body, path);
@@ -1081,18 +1080,134 @@ test("at OpenRouter a key opens only DeepSeek and Google models by name, and non
     { model: "~google/gemini-pro-latest" },
     { model: "deepseek/deepseek-v4-pro:nitro" },
     { models: ["google/gemini-3.8-flash", "deepseek/deepseek-v4-pro"] },
+    {
+      model: "google/gemini-3.8-flash",
+      fallbacks: [{ model: "deepseek/deepseek-v4-pro" }],
+    },
   ]) {
     const opened = await ask(env, key, body);
     assert.equal(opened.response.status, 200, JSON.stringify(body));
   }
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 7);
   // The other addresses of OpenRouter stay closed.
   for (const path of ["videos", "embeddings", "keys", "generation"]) {
     const refused = await ask(env, key, { model: "google/veo-3.1" }, path);
     assert.equal(refused.response.status, 404, path);
     assert.match(refused.text, /This address is not open/);
   }
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 7);
+});
+
+test("the tools of OpenRouter that call another model or run a shell are closed", async () => {
+  const env = { ...makeEnv(), OPENROUTER_API_KEY: "real-openrouter" };
+  const key = await withKey(env, 50, "plans");
+  const calls = upstream({ usage: { cost: 0.001 } });
+  const model = "deepseek/deepseek-v4.1-flash";
+  const paths = ["chat/completions", "responses", "messages"];
+
+  for (const [name, body] of [
+    // OpenRouter runs each of these on a model of another maker, or on our
+    // account.
+    ...[
+      "openrouter:advisor",
+      "advisor_20260301",
+      "openrouter:subagent",
+      "openrouter:fusion",
+      "openrouter:image_generation",
+      "image_generation",
+      "openrouter:files",
+      "openrouter:shell",
+      "shell",
+      "openrouter:bash",
+      "openrouter:mcp",
+      "openrouter:something_new",
+      "OpenRouter:Advisor",
+    ].map((type) => [type, { tools: [{ type }] }]),
+    [
+      "openrouter:advisor",
+      {
+        tools: [
+          { type: "function", function: { name: "look" } },
+          {
+            type: "openrouter:advisor",
+            parameters: { model: "openai/gpt-6-luna" },
+          },
+        ],
+      },
+    ],
+    ["shell", { tools: { type: "shell" } }],
+    [
+      "openrouter:fusion",
+      {
+        input: [
+          { role: "user", content: "hi" },
+          {
+            type: "additional_tools",
+            tools: [{ type: "openrouter:fusion" }],
+          },
+        ],
+      },
+    ],
+    [
+      "openrouter:subagent",
+      {
+        tools: [
+          {
+            type: "namespace",
+            name: "team",
+            tools: [{ type: "openrouter:subagent" }],
+          },
+        ],
+      },
+    ],
+    ["fusion", { plugins: [{ id: "web" }, { id: "fusion" }] }],
+    ["auto-router", { plugins: [{ id: "auto-router" }] }],
+    ["plugins", { plugins: [{}] }],
+    ["preset", { preset: "@preset/ours" }],
+  ]) {
+    for (const path of paths) {
+      const refused = await ask(env, key, { model, ...body }, path);
+      const which = `${path} ${JSON.stringify(body)}`;
+      assert.equal(refused.response.status, 400, which);
+      assert.ok(
+        JSON.parse(refused.text).error.message.includes(
+          `does not open "${name}" here`
+        ),
+        which
+      );
+    }
+  }
+  assert.equal(calls.length, 0);
+
+  // What the creator's own app runs is theirs, and so is a look at the web.
+  const open = [
+    { tools: [{ type: "function", function: { name: "shell" } }] },
+    { tools: [{ name: "Bash", input_schema: { type: "object" } }] },
+    { tools: [{ type: "custom", name: "advisor" }] },
+    { tools: [{ type: "local_shell" }] },
+    { tools: [{ type: "bash_20250124", name: "bash" }] },
+    { tools: [{ type: "text_editor_20250124", name: "edit" }] },
+    { tools: [{ type: "web_search_20250305", name: "web_search" }] },
+    { tools: [{ type: "tool_search_tool_regex_20251119", name: "find" }] },
+    { tools: [{ type: "openrouter:web_search" }] },
+    { tools: [{ type: "openrouter:web_fetch" }] },
+    { tools: [] },
+    { tools: null, plugins: null, fallbacks: null, preset: null },
+    { plugins: [{ id: "web" }, { id: "file-parser" }] },
+    { input: "a song about bees" },
+    { input: [{ role: "user", content: "hi" }, null] },
+  ];
+  for (const body of open) {
+    for (const path of paths) {
+      const opened = await ask(env, key, { model, ...body }, path);
+      assert.equal(
+        opened.response.status,
+        200,
+        `${path} ${JSON.stringify(body)}`
+      );
+    }
+  }
+  assert.equal(calls.length, open.length * paths.length);
 });
 
 test("the list of models has the ones a key opens, and needs a key", async () => {

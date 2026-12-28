@@ -26,7 +26,8 @@ const MICRO = 1_000_000;
 const MAX_LOGGED = 8 * 1024 * 1024;
 
 // `plans` marks what the key of a "plans" grant opens: DeepSeek and Google
-// models. The key of a "usage" grant opens every provider we have a key for.
+// models, all of them through OpenRouter, as the privacy page says. The key of
+// a "usage" grant opens every provider we have a key for.
 export const PROVIDERS = {
   openrouter: {
     origin: "https://openrouter.ai/api",
@@ -58,7 +59,6 @@ export const PROVIDERS = {
       /^\/v1(beta)?\/models\/[\w.-]+:(generateContent|streamGenerateContent|countTokens)$/,
     ],
     read: [/^\/v1(beta)?\/models(\/[\w.-]+)?$/],
-    plans: true,
   },
   deepseek: {
     origin: "https://api.deepseek.com",
@@ -66,7 +66,6 @@ export const PROVIDERS = {
     send: (headers, secret) => headers.set("authorization", `Bearer ${secret}`),
     open: [/^(\/v1|\/beta)?\/chat\/completions$/],
     read: [/^(\/v1)?\/models$/],
-    plans: true,
   },
 };
 
@@ -80,6 +79,41 @@ function opens(model) {
     /^~?(deepseek|google)\/[\w.:-]+$/i.test(model) &&
     !/\/(veo|gemini-omni)/i.test(model)
   );
+}
+
+// Every model that a request to OpenRouter names: it goes on to the ones in
+// `models` and `fallbacks` when the first one fails.
+function modelsIn(body) {
+  const next = [].concat(body.fallbacks ?? []).map((entry) => entry?.model);
+  return [].concat(body.model ?? [], body.models ?? [], next);
+}
+
+// OpenRouter has tools and plugins that it runs itself. An advisor, a subagent,
+// a panel (fusion) or a picture runs on a model of any maker, and a shell or a
+// file is kept on our account, for every key. So a key opens the ones below,
+// and the tools that the creator's own app runs. Tools are also declared in the
+// turns of a conversation, and grouped in a namespace.
+const CLOSED_TOOL =
+  /^(advisor|subagent|fusion|image_generation|shell$|openrouter:(?!(web_search|web_fetch|datetime|apply_patch|tool_search)$))/i;
+const OPEN_PLUGIN =
+  /^(web|web-fetch|file-parser|response-healing|context-compression)$/;
+
+// The first thing in a request to OpenRouter that a key does not open, or
+// undefined. A preset is a request that somebody saved on our account.
+function closedIn(body) {
+  const turns = Array.isArray(body.input) ? body.input : [];
+  const tools = [body, ...turns].flatMap((turn) => turn?.tools ?? []);
+  const grouped = tools.flatMap((tool) => tool?.tools ?? []);
+  return [
+    ...[...tools, ...grouped]
+      .map((tool) => String(tool?.type ?? "function"))
+      .filter((type) => CLOSED_TOOL.test(type)),
+    ...[]
+      .concat(body.plugins ?? [])
+      .map((plugin) => String(plugin?.id ?? "plugins"))
+      .filter((id) => !OPEN_PLUGIN.test(id)),
+    ...(body.preset ? ["preset"] : []),
+  ][0];
 }
 
 // A month of the calendar, in UTC: "2026-12".
@@ -644,18 +678,22 @@ export async function gateway(request, env, ctx) {
       "Background replies are not open through an Antiwork key."
     );
   }
-  // `models` is the list OpenRouter falls back on, from first to last. With no
-  // name at all it picks a model itself.
-  const asked = [].concat(body.model ?? [], body.models ?? []);
-  if (
-    post &&
-    name === "openrouter" &&
-    (asked.length === 0 || !asked.every(opens))
-  ) {
-    return refuse(
-      404,
-      "An Antiwork key opens DeepSeek and Google models here, by their OpenRouter names, for example deepseek/deepseek-v4-pro or google/gemini-3.8-flash. Models that make video are not open."
-    );
+  const asked = modelsIn(body);
+  if (post && name === "openrouter") {
+    // With no name at all, OpenRouter picks a model itself.
+    if (asked.length === 0 || !asked.every(opens)) {
+      return refuse(
+        404,
+        "An Antiwork key opens DeepSeek and Google models here, by their OpenRouter names, for example deepseek/deepseek-v4-pro or google/gemini-3.8-flash. Models that make video are not open."
+      );
+    }
+    const closed = closedIn(body);
+    if (closed) {
+      return refuse(
+        400,
+        `An Antiwork key does not open "${closed}" here. Tools that your own app runs are open, and so are web search and web fetch.`
+      );
+    }
   }
   const stream =
     body.stream === true || path.includes(":streamGenerateContent");
