@@ -27,21 +27,34 @@ export default function Home() {
         <span className="mr-[5px] inline-flex align-baseline">
           <Font text="W" color="var(--fg)" size={13} />
         </span>
-        <strong className="font-bold">Antiwork</strong> gives token grants to
-        Gumroad creators: up to $2,000 a month of Claude and Codex to build your
-        own&nbsp;idea.
+        <strong className="font-bold">Antiwork</strong> gives grants to Gumroad
+        creators to make art, films, video games, music, books and software
+        with&nbsp;AI.
       </p>
 
       <p className="mt-4">
-        A grant is a seat on our Claude team and one on our ChatGPT workspace,
-        for Codex. It is all accounts, so there is nothing to set up. When you
-        hit a limit on either one, keep going. It&apos;s covered, up to $2,000 a
-        month in all.
+        <strong className="font-bold">Up to $2,000 a month.</strong> A seat on
+        our Claude team and one on our ChatGPT workspace, for Codex. When you
+        hit a limit on either, keep going. It&apos;s covered. There are 10 spots
+        for&nbsp;2027.
+      </p>
+
+      <p className="mt-4">
+        <strong className="font-bold">
+          Up to $200 a month, if Claude and ChatGPT plans are all you need.
+        </strong>{" "}
+        The same two seats with their normal limits, plus DeepSeek and Google
+        models for when you hit one. There may be more than 10 spots
+        for&nbsp;these.
+      </p>
+
+      <p className="mt-4">
+        We&apos;ll host a training every two weeks on how to use these tools.
       </p>
 
       <p className="mt-4">
         To apply, you need to have made over $1,000 on Gumroad. Sign in with
-        Gumroad and tell us what you want to make.
+        Gumroad, pick a grant, and tell us what you want to&nbsp;make.
       </p>
 
       <GrantActions applyUrl={APPLY_URL} />

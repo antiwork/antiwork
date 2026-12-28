@@ -4,7 +4,7 @@ import { social } from "@/app/social";
 export const metadata = social({
   title: "Privacy — Antiwork",
   description:
-    "What antiwork.com collects when you apply for a token grant, who reads it, and where it is kept.",
+    "What antiwork.com collects when you apply for a grant, who reads it, and where it is kept.",
   path: "/privacy",
 });
 
@@ -14,10 +14,10 @@ export const metadata = social({
 // code, change this page.
 export default function Privacy() {
   return (
-    <Legal title="Privacy" changed="December 23, 2026">
+    <Legal title="Privacy" changed="December 27, 2026">
       <p className="mt-4">
         Antiwork is a Gumroad project. This page says what antiwork.com collects
-        when you apply for a token grant, who reads it, and where it is kept.
+        when you apply for a grant, who reads it, and where it is kept.
       </p>
 
       <Part name="When you sign in">
@@ -35,13 +35,15 @@ export default function Privacy() {
 
       <Part name="When you send a pitch">
         <p>
-          We file your pitch, your link if you gave one, and the Gumroad details
-          above as an issue in a private GitHub repository.
+          We file your pitch, the grant you picked, your link if you gave one,
+          and the Gumroad details above as an issue in a private GitHub
+          repository.
         </p>
         <p>
           We also keep a row in our database: your name, email address, Gumroad
-          user ID and profile, your sales after refunds, and where your
-          application or grant stands, with a history of its changes.
+          user ID and profile, your sales after refunds, the grant you picked,
+          and where your application or grant stands, with a history of its
+          changes.
         </p>
       </Part>
 
@@ -60,15 +62,22 @@ export default function Privacy() {
           workspace. Antiwork owns and administers both. Anthropic and OpenAI
           handle what you do there under their own terms and privacy policies.
         </p>
+        <p>We also use your email address to invite you to the training.</p>
       </Part>
 
       <Part name="If your grant includes an API key">
         <p>
-          Most do not. Calls with the key go through our gateway to the provider
-          you call: Anthropic, OpenAI, Google or DeepSeek. We store every
+          Every $200 grant does, and a few $2,000 grants do. We store every
           request and every reply in full, with the time, the model, the token
           counts and the cost. We read them to learn what people build.
           Don&apos;t send what you want kept from us.
+        </p>
+        <p>
+          Calls to DeepSeek and Google models go through our gateway to
+          OpenRouter, which passes each one to a company that runs the model. We
+          tell OpenRouter to use only companies that do not collect what you
+          send. A key on a $2,000 grant can also call Anthropic, OpenAI, Google
+          or DeepSeek directly.
         </p>
       </Part>
 

@@ -10,16 +10,21 @@ import { store } from "./store.js";
 // starts.
 export const STATES = {
   status: ["applied", "accepted", "declined", "ended"],
+  // Which of the two grants it is. Both are a seat on the Claude team and one
+  // on the ChatGPT workspace. "usage" is up to GRANT_MONTHLY_DOLLARS a month:
+  // the seats, and what they use past them. "plans" is up to
+  // PLANS_MONTHLY_DOLLARS a month: the seats and nothing past them, and a key
+  // for DeepSeek and Google models.
+  kind: ["usage", "plans"],
   claude: ["none", "invited", "active"],
   codex: ["none", "invited", "active"],
-  // From when a grant came with a weekly training. It does not any more:
-  // nothing asks for this field or reads it, and the API still takes it so a
-  // caller that sets it is not refused.
+  // The training we host every two weeks.
   training: ["none", "invited"],
 };
-// Whole dollars. The two extras are a month's limit on usage past the seat,
-// as set for this member in each workspace (null until it is set).
-// key_dollars is the credits on an API key, which most grants don't have (0).
+// Whole dollars. The two extras are the limit a month on usage past the seat,
+// as set for this member in each workspace (null until it is set). key_dollars
+// is the limit of their API key, and 0 is no key: on a "plans" grant it is for
+// each month, on a "usage" grant it is given once.
 const DOLLARS = ["claude_extra_dollars", "codex_extra_dollars", "key_dollars"];
 const TEXT = { name: 200, email: 320, note: 2000 };
 const MAX_DOLLARS = 10_000_000;
@@ -38,16 +43,30 @@ const SEATS = [
   ["codex", "ChatGPT workspace"],
 ];
 
+// What a grant of each kind comes to in a month, in dollars.
+export function monthlyDollars(kind, env) {
+  return kind === "plans"
+    ? Number(env.PLANS_MONTHLY_DOLLARS) || 200
+    : Number(env.GRANT_MONTHLY_DOLLARS) || 2000;
+}
+
 // What is left to do for a grant, in the order to do it. The API gives it
 // with each row, so the work can be read from the rows.
-export function todo(grant) {
+export function todo(grant, env) {
   const list = [];
   if (grant.status === "applied") {
     list.push("decide on the pitch, then set status to accepted or declined");
   }
   if (grant.status === "accepted") {
+    const plans = grant.kind === "plans";
     if (!grant.email) list.push("ask for an email address, then set email");
+    if (plans && !grant.key_dollars) {
+      list.push(
+        `set key_dollars to what their two seats leave of $${monthlyDollars("plans", env)} a month, which opens their key for DeepSeek and Google models`
+      );
+    }
     for (const [seat, place] of SEATS) {
+      const extra = `${seat}_extra_dollars`;
       if (grant[seat] === "none") {
         if (grant.email) {
           list.push(
@@ -58,11 +77,20 @@ export function todo(grant) {
         list.push(
           `check that they have joined the ${place}, then set ${seat} to active`
         );
-      } else if (grant[`${seat}_extra_dollars`] === null) {
+      } else if (plans && grant[extra] !== 0) {
         list.push(
-          `set their ${place} limit for usage past the seat, in dollars a month, then set ${seat}_extra_dollars`
+          `turn off usage past the seat for them in the ${place}, then set ${extra} to 0`
+        );
+      } else if (grant[extra] === null) {
+        list.push(
+          `set their ${place} limit for usage past the seat, in dollars a month, then set ${extra}`
         );
       }
+    }
+    if (grant.email && grant.training === "none") {
+      list.push(
+        `invite ${grant.email} to the training we host every two weeks, then set training to invited`
+      );
     }
   }
   if (grant.status === "declined" || grant.status === "ended") {
@@ -71,11 +99,14 @@ export function todo(grant) {
         list.push(`remove them from the ${place}, then set ${seat} to none`);
       }
     }
+    if (grant.training !== "none") {
+      list.push("take them off the training, then set training to none");
+    }
   }
   return list;
 }
 
-// The credits on a creator's API key: their grant's, while it runs.
+// The limit of a creator's API key, in dollars: their grant's, while it runs.
 export function keyDollars(grant) {
   return grant && grant.status === "accepted"
     ? Number(grant.key_dollars) || 0
@@ -128,10 +159,25 @@ export async function setGrant(
   return grantOf(uid, env);
 }
 
-// The apply form's part: the row of someone who has just sent a pitch. A
-// creator whose grant is running keeps it, with the address their invites
-// went to; anyone else is "applied" again.
-export async function applied(session, option, issue, env, now = Date.now()) {
+// The two kinds differ in what the seats may spend, so a grant that goes from
+// one to the other needs both limits set again.
+function moved(values, was) {
+  if (!was || !values.kind || values.kind === was.kind) return values;
+  const extras = SEATS.map(([seat]) => [`${seat}_extra_dollars`, null]);
+  return { ...Object.fromEntries(extras), ...values };
+}
+
+// The apply form's part: the row of someone who has just sent a pitch, for a
+// grant of the kind they picked. A creator whose grant is running keeps it as
+// it is, with the address their invites went to; anyone else is "applied"
+// again.
+export async function applied(
+  session,
+  { option, kind },
+  issue,
+  env,
+  now = Date.now()
+) {
   if (!(await store(env))) return null;
   const before = await grantOf(session.uid, env);
   const pitch = { option, issue, net_cents: session.net, applied_at: now };
@@ -140,12 +186,16 @@ export async function applied(session, option, issue, env, now = Date.now()) {
       ? pitch
       : {
           ...pitch,
+          kind,
           status: "applied",
           name: session.name || "",
           email: session.email || "",
           profile: session.url || "",
         };
-  return setGrant(session.uid, values, env, { actor: "apply", now });
+  return setGrant(session.uid, moved(values, before), env, {
+    actor: "apply",
+    now,
+  });
 }
 
 // What the API may set, checked: the values, or what is wrong with them.
@@ -209,7 +259,8 @@ function shown(grant, env) {
     pitch: grant.issue
       ? `https://github.com/${env.GITHUB_REPO}/issues/${grant.issue}`
       : null,
-    todo: todo(grant),
+    monthly_dollars: monthlyDollars(grant.kind, env),
+    todo: todo(grant, env),
   };
 }
 
@@ -238,28 +289,22 @@ async function same(a, b) {
   return differ === 0;
 }
 
-// /api/grants, for whoever holds GRANTS_API_TOKEN:
-//
-//   GET  /api/grants          every grant; ?status=accepted, ?todo=1 (only those with something to do)
-//   GET  /api/grants/<uid>    one grant and its history
-//   POST /api/grants/<uid>    set fields (a JSON object). With an email it
-//                             makes the row of someone who never used the form.
-// The one public count: how many grants are running, out of GRANT_SPOTS.
-// The home page shows it. No names, no token.
-// Whether every grant of the year is given: the running grants have reached
-// GRANT_SPOTS. The apply flow closes the grant on this (index.js). Without a
-// database or a number of spots there is nothing to count against, and a count
-// that fails does not close the form: a pitch too many is still only a pitch,
-// which a person decides on.
+// GRANT_SPOTS is how many grants of kind "usage" there are for the year. The
+// grants of kind "plans" have no such number and are not counted.
+const TAKEN =
+  "SELECT COUNT(*) AS n FROM grants WHERE status = 'accepted' AND kind = 'usage'";
+
+// Whether every spot of the year is taken. The apply flow closes that grant on
+// this (index.js). Without a database or a number of spots there is nothing to
+// count against, and a count that fails does not close the form: a pitch too
+// many is still only a pitch, which a person decides on.
 export async function full(env) {
   const total = Number(env.GRANT_SPOTS);
   if (!Number.isInteger(total) || total < 1) return false;
   try {
     const db = await store(env);
     if (!db) return false;
-    const row = await db
-      .prepare("SELECT COUNT(*) AS n FROM grants WHERE status = 'accepted'")
-      .first();
+    const row = await db.prepare(TAKEN).first();
     return Number(row.n) >= total;
   } catch (error) {
     console.error("spots count failed", error);
@@ -267,15 +312,35 @@ export async function full(env) {
   }
 }
 
+// The one public count, for the home page: how many spots are taken. No names,
+// no token.
 export async function spots(env) {
   const db = await store(env);
   if (!db) return json({ error: "No count." }, 503);
-  const row = await db
-    .prepare("SELECT COUNT(*) AS n FROM grants WHERE status = 'accepted'")
-    .first();
+  const row = await db.prepare(TAKEN).first();
   return json({ taken: Number(row.n), total: Number(env.GRANT_SPOTS) });
 }
 
+// What a write through the API makes of a grant, checked against the row it is
+// for (null when there is none yet).
+function settled(values, was, env) {
+  const kind = values.kind || (was && was.kind) || STATES.kind[0];
+  const key = values.key_dollars ?? (was ? was.key_dollars : 0);
+  const most = monthlyDollars("plans", env);
+  if (kind === "plans" && key > most) {
+    return {
+      error: `A grant of kind "plans" is up to $${most} a month in all, so its key_dollars can't be more than ${most}.`,
+    };
+  }
+  return { values: moved(values, was) };
+}
+
+// /api/grants, for whoever holds GRANTS_API_TOKEN:
+//
+//   GET  /api/grants          every grant; ?status=accepted, ?todo=1 (only those with something to do)
+//   GET  /api/grants/<uid>    one grant and its history
+//   POST /api/grants/<uid>    set fields (a JSON object). With an email it
+//                             makes the row of someone who never used the form.
 export async function grantsApi(request, env, pathname) {
   const token = String(env.GRANTS_API_TOKEN || "");
   const db = await store(env);
@@ -349,12 +414,13 @@ export async function grantsApi(request, env, pathname) {
     } catch {
       body = null;
     }
-    const { values, error } = checked(body);
+    const asked = checked(body);
+    if (asked.error) return json({ error: asked.error }, 400);
+    const was = await grantOf(uid, env);
+    const { values, error } = settled(asked.values, was, env);
     if (error) return json({ error }, 400);
     // A mistyped ID must not become a row: a new one needs its address.
-    if (values.email || (await grantOf(uid, env))) {
-      await setGrant(uid, values, env);
-    }
+    if (values.email || was) await setGrant(uid, values, env);
   }
   const grant = await grantOf(uid, env);
   if (!grant) {

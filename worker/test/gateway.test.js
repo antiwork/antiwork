@@ -9,8 +9,10 @@ import {
   keyFor,
   longWrites,
   priceOf,
+  spentThisMonth,
   tierOf,
   usageOf,
+  usedOf,
 } from "../gateway.js";
 import { keyDollars, setGrant } from "../grants.js";
 import { d1, signInAs } from "./helpers.js";
@@ -63,11 +65,12 @@ async function call(env, path, init = {}) {
 
 const artist = { uid: "u_1", name: "Ada", email: "ada@example.com" };
 
-// A creator whose grant runs and has a key of `limit` dollars.
-async function withKey(env, limit = 10_000) {
+// A creator whose grant runs and has a key with a limit of `limit` dollars.
+async function withKey(env, limit = 10_000, kind = "usage") {
   const grant = await setGrant(
     artist.uid,
     {
+      kind,
       name: artist.name,
       email: artist.email,
       issue: 7,
@@ -98,6 +101,14 @@ const row = (env, sql, ...args) =>
   env.DB.prepare(sql)
     .bind(...args)
     .first();
+
+// Sets what the key has spent, in dollars, all of it this month.
+const spend = (env, dollars) =>
+  env.DB.prepare(
+    "UPDATE keys SET spent_micro = ?1, month = ?2, month_micro = ?1"
+  )
+    .bind(dollars * 1_000_000, new Date().toISOString().slice(0, 7))
+    .run();
 
 test("a key works while its grant runs, and key_dollars is its limit", () => {
   assert.equal(keyDollars(null), 0);
@@ -508,13 +519,11 @@ test("a wrong key, a spent key and the key of a grant that ended are refused bef
     (await post({ authorization: "Bearer real-deepseek" })).response.status,
     401
   );
-  await env.DB.prepare("UPDATE keys SET spent_micro = ?")
-    .bind(10_000 * 1_000_000)
-    .run();
+  await spend(env, 10_000);
   const spent = await post({ authorization: `Bearer ${key}` });
   assert.equal(spent.response.status, 402);
-  assert.match(spent.text, /used all of its credits/);
-  await env.DB.prepare("UPDATE keys SET spent_micro = 0").run();
+  assert.match(spent.text, /"This Antiwork key has used all of its credits\."/);
+  await spend(env, 0);
   await setGrant(artist.uid, { status: "ended" }, env);
   assert.equal(
     (await post({ authorization: `Bearer ${key}` })).response.status,
@@ -707,7 +716,10 @@ test("the key lists only the providers that have our key", async () => {
   delete env.GOOGLE_API_KEY;
   delete env.DEEPSEEK_API_KEY;
   const html = await (await signIn(env, "key")).text();
-  assert.match(html, /of credits on your key, for Claude and GPT\. They are once, not each month\./);
+  assert.match(
+    html,
+    /<strong>\$10,000<\/strong><br><span class="muted">of credits on your key, for Claude and GPT models\. They are once, not each month\. \$0\.00 used\./
+  );
   assert.match(html, /ANTHROPIC_BASE_URL=/);
   assert.match(html, /OPENAI_BASE_URL=/);
   assert.doesNotMatch(html, /GEMINI|DEEPSEEK|Gemini|DeepSeek/);
@@ -785,7 +797,7 @@ test("the overview is for the listed accounts only, and shows the grants and the
   assert.match(overview.text, /claude-sonnet-5-5/);
   assert.match(overview.text, /Draw a &lt;b&gt;dragon&lt;\/b&gt;/);
   assert.match(overview.text, /\$0\.01/);
-  assert.match(overview.text, /\$10,000/);
+  assert.match(overview.text, /<td class="n">\$10,000 once<\/td>/);
   assert.doesNotMatch(overview.text, /stopped/);
   const id = (await row(env, "SELECT id FROM requests")).id;
   const one = await call(env, `/admin/log/${id}`, { headers: { cookie } });
@@ -795,6 +807,11 @@ test("the overview is for the listed accounts only, and shows the grants and the
       .status,
     404
   );
+
+  // The limit of a $200 grant's key is for each month.
+  await setGrant("u_1", { kind: "plans", key_dollars: 50 }, env);
+  const plans = await call(env, "/admin", { headers: { cookie } });
+  assert.match(plans.text, /<td class="n">\$50\.00 a month<\/td>/);
 
   // A key whose grant has ended shows as stopped.
   await setGrant("u_1", { status: "ended" }, env);
@@ -835,8 +852,8 @@ test("a change to a grant holds at the next call through its key", async () => {
   // Nothing but the provider is asked: the grant is in our own database.
   assert.deepEqual(calls, ["https://api.deepseek.com/chat/completions"]);
 
-  // Spent to the limit of $1, the key waits. More key_dollars and it goes on.
-  await env.DB.prepare("UPDATE keys SET spent_micro = ?").bind(1_000_000).run();
+  // Spent to the limit of $1, the key stops. More key_dollars and it goes on.
+  await spend(env, 1);
   assert.equal((await post()).response.status, 402);
   await setGrant(artist.uid, { key_dollars: 50 }, env);
   assert.equal((await post()).response.status, 200);
@@ -856,4 +873,366 @@ test("a change to a grant holds at the next call through its key", async () => {
   // Running again, the same key works again.
   await setGrant(artist.uid, { status: "accepted" }, env);
   assert.equal((await post()).response.status, 200);
+});
+
+test("the key of a $200 grant has a limit for each month, and the key of a $2,000 grant has one that is given once", async (t) => {
+  for (const [kind, words] of [
+    [
+      "plans",
+      /used all of its credits for this month\. They start again on the 1st\./,
+    ],
+    ["usage", /"This Antiwork key has used all of its credits\."/],
+  ]) {
+    t.mock.timers.enable({
+      apis: ["Date"],
+      now: Date.parse("2026-12-31T23:58:00Z"),
+    });
+    const env = { ...makeEnv(), OPENROUTER_API_KEY: "real-openrouter" };
+    const key = await withKey(env, 1, kind);
+    const post = () => ask(env, key, { model: "deepseek/deepseek-v4-pro" });
+    upstream({ usage: { cost: 0.7 } });
+    assert.equal((await post()).response.status, 200, kind);
+    assert.equal((await post()).response.status, 200, kind);
+    const spent = await post();
+    assert.equal(spent.response.status, 402, kind);
+    assert.match(spent.text, words);
+    let kept = await row(env, "SELECT * FROM keys");
+    assert.equal(kept.month, "2026-12");
+    assert.equal(kept.month_micro, 1_400_000);
+    assert.equal(spentThisMonth(kept), 1_400_000);
+    assert.equal(usedOf({ ...kept, kind }), 1_400_000);
+
+    // On the 1st the month's count starts again, and the total goes on.
+    t.mock.timers.setTime(Date.parse("2027-01-01T00:00:00Z"));
+    assert.equal(spentThisMonth(kept), 0);
+    assert.equal(usedOf({ ...kept, kind }), kind === "plans" ? 0 : 1_400_000);
+    if (kind === "usage") {
+      assert.equal((await post()).response.status, 402);
+      // More credits are a higher key_dollars.
+      await setGrant(artist.uid, { key_dollars: 2 }, env);
+    }
+    assert.equal((await post()).response.status, 200, kind);
+    kept = await row(env, "SELECT * FROM keys");
+    assert.equal(kept.month, "2027-01");
+    assert.equal(kept.month_micro, 700_000);
+    assert.equal(kept.spent_micro, 2_100_000);
+    t.mock.timers.reset();
+  }
+});
+
+test("a call that ends in the next month is in the total, and not in that month", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-12-31T23:59:59Z"),
+  });
+  const env = makeEnv();
+  const key = await withKey(env, 1);
+  const answers = [];
+  globalThis.fetch = () => new Promise((resolve) => answers.push(resolve));
+  const post = () =>
+    call(env, "/anthropic/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key },
+      body: JSON.stringify({ model: "claude-sonnet-5-5", messages: [] }),
+    });
+  const asked = async (n) => {
+    while (answers.length < n) await new Promise((next) => setImmediate(next));
+  };
+  const answer = (n, input_tokens) =>
+    answers[n](
+      new Response(
+        JSON.stringify({ usage: { input_tokens, output_tokens: 0 } })
+      )
+    );
+  const late = post();
+  await asked(1);
+  t.mock.timers.setTime(Date.parse("2027-01-01T00:00:01Z"));
+  const next = post();
+  await asked(2);
+  answer(1, 1000);
+  await next;
+  answer(0, 50_000);
+  await late;
+  const kept = await row(env, "SELECT * FROM keys");
+  assert.equal(kept.month, "2027-01");
+  assert.equal(kept.month_micro, 2000);
+  assert.equal(kept.spent_micro, 102_000);
+});
+
+// A call to OpenRouter's addresses, with chat completions unless `path` says
+// another.
+function ask(env, key, body, path = "chat/completions") {
+  return call(env, `/openrouter/v1/${path}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      messages: [{ role: "user", content: "a song about bees" }],
+      ...body,
+    }),
+  });
+}
+
+test("the key of a $200 grant opens DeepSeek and Google models, and no other provider", async () => {
+  const env = { ...makeEnv(), OPENROUTER_API_KEY: "real-openrouter" };
+  const key = await withKey(env, 50, "plans");
+  const calls = upstream({
+    choices: [{ message: { content: "Bzz." } }],
+    usage: { prompt_tokens: 100, completion_tokens: 20, cost: 0.0012341 },
+  });
+  for (const path of ["/anthropic/v1/messages", "/openai/v1/responses"]) {
+    const refused = await call(env, path, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model: "gpt-6-luna", messages: [] }),
+    });
+    assert.equal(refused.response.status, 403, path);
+    assert.match(
+      refused.text,
+      /for DeepSeek and Google models, at https:\/\/antiwork\.com\/openrouter\./
+    );
+  }
+  assert.equal(calls.length, 0);
+
+  const { response, text } = await ask(env, key, {
+    model: "deepseek/deepseek-v4-pro",
+    provider: { sort: "price", data_collection: "allow" },
+  });
+  assert.equal(response.status, 200);
+  assert.match(text, /Bzz\./);
+  assert.equal(calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(
+    calls[0].init.headers.get("authorization"),
+    "Bearer real-openrouter"
+  );
+  // Whatever they ask for, it goes to no company that collects it.
+  assert.deepEqual(JSON.parse(calls[0].init.body).provider, {
+    sort: "price",
+    data_collection: "deny",
+  });
+
+  // It is charged what OpenRouter says it cost, rounded up.
+  const kept = await row(env, "SELECT * FROM requests");
+  assert.equal(kept.provider, "openrouter");
+  assert.equal(kept.model, "deepseek/deepseek-v4-pro");
+  assert.equal(kept.cost_micro, 1235);
+  assert.equal(kept.priced, 1);
+  assert.equal(kept.input_tokens, 100);
+  assert.equal(kept.first_words, "a song about bees");
+  assert.equal(
+    (await row(env, "SELECT month_micro FROM keys")).month_micro,
+    1235
+  );
+  assert.ok(![...env.LOGS.objects.values()].join().includes("real-openrouter"));
+
+  // Google's and DeepSeek's own addresses are open to it when we have a key
+  // there.
+  for (const [path, model] of [
+    ["/deepseek/chat/completions", "deepseek-flash"],
+    ["/google/v1beta/models/gemini-4-neon:generateContent", undefined],
+  ]) {
+    const opened = await call(env, path, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model }),
+    });
+    assert.equal(opened.response.status, 200, path);
+  }
+
+  // The key of a $2,000 grant opens it too, next to the others.
+  await setGrant(artist.uid, { kind: "usage" }, env);
+  const other = await ask(env, key, { model: "google/gemini-3.8-flash" });
+  assert.equal(other.response.status, 200);
+});
+
+test("at OpenRouter a key opens only DeepSeek and Google models by name, and none that makes video", async () => {
+  const env = { ...makeEnv(), OPENROUTER_API_KEY: "real-openrouter" };
+  const key = await withKey(env, 50, "plans");
+  const calls = upstream({ usage: { cost: 0 } });
+  for (const body of [
+    { model: "anthropic/claude-opus-5.5" },
+    { model: "openai/gpt-6-luna" },
+    { model: "openrouter/auto" },
+    { model: "claude-haiku-4-5" },
+    { model: "deepseek/deepseek-v4-pro@preset/ours" },
+    { model: "google/veo-3.1" },
+    { model: "google/gemini-omni-1.2-flash" },
+    { model: "~google/gemini-omni-latest" },
+    // With no name, OpenRouter picks one. With a list, it falls back along it.
+    {},
+    { models: [] },
+    { models: ["google/gemini-3.8-flash", "openai/gpt-6-luna"] },
+    { model: "google/gemini-3.8-flash", models: ["anthropic/claude-opus-5.5"] },
+    { model: ["google/gemini-3.8-flash", "openai/gpt-6-luna"] },
+    { model: [["google/gemini-3.8-flash"]] },
+    { model: { toString: "google/x" } },
+  ]) {
+    for (const path of ["chat/completions", "responses", "messages"]) {
+      const refused = await ask(env, key, body, path);
+      assert.equal(refused.response.status, 404, JSON.stringify(body));
+      assert.match(refused.text, /opens DeepSeek and Google models here/);
+    }
+  }
+  assert.equal(calls.length, 0);
+
+  for (const body of [
+    { model: "deepseek/deepseek-v4.1-flash" },
+    { model: "google/gemini-nano-banana-3" },
+    { model: "google/lyria-4" },
+    { model: "~google/gemini-pro-latest" },
+    { model: "deepseek/deepseek-v4-pro:nitro" },
+    { models: ["google/gemini-3.8-flash", "deepseek/deepseek-v4-pro"] },
+  ]) {
+    const opened = await ask(env, key, body);
+    assert.equal(opened.response.status, 200, JSON.stringify(body));
+  }
+  assert.equal(calls.length, 6);
+  // The other addresses of OpenRouter stay closed.
+  for (const path of ["videos", "embeddings", "keys", "generation"]) {
+    const refused = await ask(env, key, { model: "google/veo-3.1" }, path);
+    assert.equal(refused.response.status, 404, path);
+    assert.match(refused.text, /This address is not open/);
+  }
+  assert.equal(calls.length, 6);
+});
+
+test("the list of models has the ones a key opens, and needs a key", async () => {
+  const env = { ...makeEnv(), OPENROUTER_API_KEY: "real-openrouter" };
+  const key = await withKey(env, 50, "plans");
+  const names = [
+    "deepseek/deepseek-v4-pro",
+    "anthropic/claude-opus-5.5",
+    "google/gemini-3.8-flash",
+    "google/veo-3.1",
+    "openai/gpt-6-luna",
+  ];
+  const calls = upstream({ data: names.map((id) => ({ id, name: id })) });
+  assert.equal((await call(env, "/openrouter/v1/models")).response.status, 401);
+  assert.equal(calls.length, 0);
+  const list = await call(env, "/openrouter/v1/models", {
+    headers: { authorization: `Bearer ${key}` },
+  });
+  assert.equal(list.response.status, 200);
+  assert.deepEqual(
+    JSON.parse(list.text).data.map((model) => model.id),
+    ["deepseek/deepseek-v4-pro", "google/gemini-3.8-flash"]
+  );
+  // Looking at the list costs nothing and is not a call.
+  assert.equal(await row(env, "SELECT * FROM requests"), null);
+
+  upstream({ error: { message: "down" } }, { status: 500 });
+  const down = await call(env, "/openrouter/v1/models", {
+    headers: { authorization: `Bearer ${key}` },
+  });
+  assert.equal(down.response.status, 500);
+});
+
+test("what OpenRouter says a call cost is read at each of its addresses, streamed or not", async () => {
+  const env = { ...makeEnv(), OPENROUTER_API_KEY: "real-openrouter" };
+  const key = await withKey(env, 50, "plans");
+  const model = "deepseek/deepseek-v4-pro";
+  const sse = (...events) =>
+    events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+  for (const [path, stream, reply] of [
+    [
+      "chat/completions",
+      false,
+      { usage: { prompt_tokens: 5, completion_tokens: 7, cost: 0.002 } },
+    ],
+    [
+      "chat/completions",
+      true,
+      `: OPENROUTER PROCESSING\n\n${sse(
+        { choices: [{ delta: { content: "hi" } }] },
+        {
+          choices: [],
+          usage: { prompt_tokens: 5, completion_tokens: 7, cost: 0.002 },
+        }
+      )}data: [DONE]\n\n`,
+    ],
+    [
+      "responses",
+      true,
+      sse({
+        type: "response.completed",
+        response: { usage: { input_tokens: 5, output_tokens: 7, cost: 0.002 } },
+      }),
+    ],
+    [
+      "messages",
+      false,
+      { usage: { input_tokens: 5, output_tokens: 7, cost: 0.002 } },
+    ],
+    [
+      "messages",
+      true,
+      sse(
+        {
+          type: "message_start",
+          message: { usage: { input_tokens: 5, output_tokens: 0 } },
+        },
+        {
+          type: "message_delta",
+          usage: { input_tokens: 5, output_tokens: 7, cost: 0.002 },
+        }
+      ),
+    ],
+  ]) {
+    await env.DB.prepare("DELETE FROM requests").run();
+    const calls = upstream(reply, {
+      type: stream ? "text/event-stream" : "application/json",
+    });
+    await ask(env, key, { model, stream }, path);
+    const kept = await row(env, "SELECT * FROM requests");
+    const which = `${path} ${stream}`;
+    assert.equal(kept.cost_micro, 2000, which);
+    assert.equal(kept.priced, 1, which);
+    assert.deepEqual([kept.input_tokens, kept.output_tokens], [5, 7], which);
+    const sent = JSON.parse(calls[0].init.body);
+    assert.equal(sent.provider.data_collection, "deny", which);
+    assert.deepEqual(
+      sent.stream_options,
+      stream && path === "chat/completions"
+        ? { include_usage: true }
+        : undefined,
+      which
+    );
+  }
+
+  // On a provider key of our own, OpenRouter's cost is its fee, and the price
+  // of the call is next to it.
+  assert.equal(
+    usageOf(
+      "openrouter",
+      JSON.stringify({
+        usage: {
+          cost: 0.001,
+          is_byok: true,
+          cost_details: { upstream_inference_cost: 0.02 },
+        },
+      }),
+      false
+    ).cost,
+    0.021
+  );
+});
+
+test("a reply of OpenRouter that does not say its cost has the maker's price", async () => {
+  assert.deepEqual(
+    priceOf("openrouter", "~google/gemini-3.8-flash"),
+    priceOf("google", "gemini-3.8-flash")
+  );
+  assert.equal(priceOf("openrouter", "deepseek/deepseek-v4-pro").listed, true);
+  const env = { ...makeEnv(), OPENROUTER_API_KEY: "real-openrouter" };
+  const key = await withKey(env, 50, "plans");
+  upstream({ usage: { prompt_tokens: 1000, completion_tokens: 1000 } });
+  await ask(env, key, { model: "deepseek/deepseek-v4-pro" });
+  const { input, output } = priceOf("deepseek", "deepseek-v4-pro");
+  const kept = await row(env, "SELECT * FROM requests");
+  assert.equal(kept.cost_micro, Math.ceil(1000 * input + 1000 * output));
+  // A model that no list has costs the dearest of its maker, and shows so.
+  await env.DB.prepare("DELETE FROM requests").run();
+  await ask(env, key, { model: "deepseek/deepseek-v9" });
+  const guess = await row(env, "SELECT * FROM requests");
+  assert.ok(guess.cost_micro >= kept.cost_micro);
+  assert.equal(guess.priced, 0);
 });

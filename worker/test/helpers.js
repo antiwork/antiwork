@@ -1,8 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 
-// D1 as the Worker uses it, over SQLite in memory.
-export function d1() {
+// D1 as the Worker uses it, over SQLite in memory. `made` is SQL that ran
+// before the Worker came to the database.
+export function d1(made = "") {
   const db = new DatabaseSync(":memory:");
+  if (made) db.exec(made);
   const prepare = (sql, args = []) => ({
     bind: (...next) => prepare(sql, next),
     first: async () => db.prepare(sql).get(...args) ?? null,
@@ -12,7 +14,9 @@ export function d1() {
   return {
     prepare: (sql) => prepare(sql),
     batch: async (statements) => {
-      for (const statement of statements) await statement.run();
+      const results = [];
+      for (const statement of statements) results.push(await statement.all());
+      return results;
     },
   };
 }

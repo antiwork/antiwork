@@ -1,8 +1,11 @@
-// The key gateway: an accepted artist's key reaches the model providers through
-// this Worker, on Antiwork's accounts. Each call is checked against the key's
-// limit, priced from the tokens the provider reports, and stored whole (the
-// request and the reply) so we can see what people build.
+// The key gateway: an accepted creator's key reaches the model providers
+// through this Worker, on Antiwork's accounts. Each call is checked against the
+// key's limit, priced from the tokens the provider reports, and stored whole
+// (the request and the reply) so we can see what people build.
 //
+//   /openrouter/v1/chat/completions, /v1/responses, /v1/messages
+//                                          DeepSeek and Google models, the key
+//                                          of every "plans" grant
 //   /anthropic/v1/messages                 x-api-key or Authorization: Bearer
 //   /openai/v1/chat/completions, /v1/responses
 //   /google/v1beta/models/<model>:generateContent   x-goog-api-key or ?key=
@@ -12,9 +15,9 @@
 // secret for each provider. Without them the gateway answers 503 and the rest
 // of the Worker is unchanged.
 //
-// Whether a key works, and its limit, are its creator's grant (grants.js): the
-// grant is running and has key_dollars. Change the grant and the next call
-// through the key follows.
+// Whether a key works, what it opens and its limit are its creator's grant
+// (grants.js): the grant is running, its kind, and its key_dollars. Change the
+// grant and the next call through the key follows.
 import { keyDollars } from "./grants.js";
 import PRICES from "./prices.js";
 import { store } from "./store.js";
@@ -22,7 +25,17 @@ import { store } from "./store.js";
 const MICRO = 1_000_000;
 const MAX_LOGGED = 8 * 1024 * 1024;
 
+// `plans` marks what the key of a "plans" grant opens: DeepSeek and Google
+// models. The key of a "usage" grant opens every provider we have a key for.
 export const PROVIDERS = {
+  openrouter: {
+    origin: "https://openrouter.ai/api",
+    secret: "OPENROUTER_API_KEY",
+    send: (headers, secret) => headers.set("authorization", `Bearer ${secret}`),
+    open: [/^\/v1\/(chat\/completions|responses|messages)$/],
+    read: [/^\/v1\/models$/],
+    plans: true,
+  },
   anthropic: {
     origin: "https://api.anthropic.com",
     secret: "ANTHROPIC_API_KEY",
@@ -45,6 +58,7 @@ export const PROVIDERS = {
       /^\/v1(beta)?\/models\/[\w.-]+:(generateContent|streamGenerateContent|countTokens)$/,
     ],
     read: [/^\/v1(beta)?\/models(\/[\w.-]+)?$/],
+    plans: true,
   },
   deepseek: {
     origin: "https://api.deepseek.com",
@@ -52,8 +66,35 @@ export const PROVIDERS = {
     send: (headers, secret) => headers.set("authorization", `Bearer ${secret}`),
     open: [/^(\/v1|\/beta)?\/chat\/completions$/],
     read: [/^(\/v1)?\/models$/],
+    plans: true,
   },
 };
+
+// OpenRouter has the models of every maker, named "<maker>/<model>" (a "~" in
+// front is the newest of a line). A key of ours opens two makers, without the
+// models that make video: asked through these addresses, those charge for a
+// video and send none back.
+function opens(model) {
+  return (
+    typeof model === "string" &&
+    /^~?(deepseek|google)\/[\w.:-]+$/i.test(model) &&
+    !/\/(veo|gemini-omni)/i.test(model)
+  );
+}
+
+// A month of the calendar, in UTC: "2026-12".
+const monthOf = (at) => new Date(at).toISOString().slice(0, 7);
+
+// What a key has spent this month, from its row.
+export function spentThisMonth(row, now = Date.now()) {
+  return row.month === monthOf(now) ? row.month_micro : 0;
+}
+
+// What a key has used of its limit. The limit of a "plans" grant's key is for
+// each month. The limit of a "usage" grant's key is given once.
+export function usedOf(row, now = Date.now()) {
+  return row.kind === "plans" ? spentThisMonth(row, now) : row.spent_micro;
+}
 
 const encoder = new TextEncoder();
 
@@ -92,7 +133,7 @@ export async function keyFor(uid, version, secret) {
 }
 
 // Makes the key of a creator whose grant has one. Returns the row, with the
-// limit of the grant, and the key itself.
+// kind and the limit of the grant, and the key itself.
 export async function issueKey(grant, env, now = Date.now()) {
   const db = await store(env);
   const version = 1;
@@ -112,7 +153,11 @@ export async function issueKey(grant, env, now = Date.now()) {
     .bind(grant.uid)
     .first();
   return {
-    row: { ...row, limit_micro: keyDollars(grant) * MICRO },
+    row: {
+      ...row,
+      kind: grant.kind,
+      limit_micro: keyDollars(grant) * MICRO,
+    },
     key: await keyFor(grant.uid, row.version, env.SESSION_SECRET),
   };
 }
@@ -141,8 +186,9 @@ function presented(request, url) {
   ).trim();
 }
 
-// The tokens of one reply, in one shape for the four providers: `input` is the
-// input that was not read from a cache.
+// The tokens of one reply, in one shape for every provider: `input` is the
+// input that was not read from a cache. `cost` is there only when the reply
+// says what the call cost, in dollars.
 export function usageOf(provider, text, stream) {
   const reader = usageReader(provider);
   if (stream) {
@@ -156,6 +202,8 @@ export function usageOf(provider, text, stream) {
 // Reads the tokens out of a reply piece by piece, so a reply of any length is
 // counted: `line` takes one line of a stream, `parse` a whole JSON reply, and
 // `tail` finds the count in the end of a reply that could not be read whole.
+// `provider` is whose format the reply is in; OpenRouter's replies are in
+// Anthropic's at /messages and in OpenAI's elsewhere (formatOf).
 export function usageReader(provider) {
   const usage = {
     input: 0,
@@ -166,6 +214,13 @@ export function usageReader(provider) {
     audio: 0,
   };
   let found = false;
+  // OpenRouter says what a call cost. For a call that ran on a provider key of
+  // our own it gives its fee there and the provider's price on its own.
+  const costs = (u) => {
+    if (typeof u.cost !== "number") return;
+    const own = u.is_byok && u.cost_details;
+    usage.cost = u.cost + ((own && own.upstream_inference_cost) || 0);
+  };
   const take = (data) => {
     if (!data || typeof data !== "object") return;
     if (provider === "anthropic") {
@@ -184,6 +239,7 @@ export function usageReader(provider) {
         u.cache_creation.ephemeral_1h_input_tokens != null
       )
         usage.cache_write_1h = u.cache_creation.ephemeral_1h_input_tokens;
+      costs(u);
     } else if (provider === "google") {
       const u = data.usageMetadata;
       if (!u) return;
@@ -226,6 +282,7 @@ export function usageReader(provider) {
       usage.cache_write = written;
       usage.input = Math.max(0, prompt - cached - written);
       usage.output = u.completion_tokens ?? u.output_tokens ?? 0;
+      costs(u);
     }
   };
   const parse = (raw) => {
@@ -262,12 +319,24 @@ export function usageReader(provider) {
   };
 }
 
+function formatOf(provider, path) {
+  return provider === "openrouter" && path.endsWith("/messages")
+    ? "anthropic"
+    : provider;
+}
+
 // The price of a model: the longest listed name that its name starts with. A
 // model that is not listed costs what the dearest listed one of its provider
-// costs, so an unknown model is never free.
+// costs, so an unknown model is never free. A model at OpenRouter
+// ("google/gemini-3.8-flash") has the price at its maker; that is only for a
+// reply that does not say what it cost.
 export function priceOf(provider, model) {
-  const list = PRICES[provider] || [];
-  const name = String(model || "").toLowerCase();
+  let maker = provider;
+  let name = String(model || "").toLowerCase();
+  if (provider === "openrouter") {
+    [maker, name = ""] = name.replace(/^~/, "").split("/");
+  }
+  const list = PRICES[maker] || [];
   let best = null;
   for (const price of list) {
     if (
@@ -374,10 +443,10 @@ export function firstWords(body) {
 // tokens are counted from all of it: line by line for a stream, and from the
 // kept end of a reply that was too long to keep whole.
 const TAIL = 256 * 1024;
-async function readReply(body, provider, stream) {
+async function readReply(body, format, stream) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  const tokens = usageReader(provider);
+  const tokens = usageReader(format);
   let text = "";
   let end = "";
   let rest = "";
@@ -422,20 +491,28 @@ function guessed(entry, requestBytes, replyBytes) {
 }
 
 async function record(env, db, entry, requestText, replyStream) {
-  const reply = await readReply(replyStream, entry.provider, entry.stream);
+  const reply = await readReply(
+    replyStream,
+    formatOf(entry.provider, entry.path),
+    entry.stream
+  );
   const { text, cut } = reply;
   const ok = entry.status >= 200 && entry.status < 300;
   const usage = ok ? reply.usage : null;
   if (usage && entry.long) usage.cache_write_1h = usage.cache_write;
   let cost = { micro: 0, listed: true };
   if (ok && !entry.free) {
-    cost = usage
-      ? costOf(entry.provider, entry.model, usage, entry.at, entry.times)
-      : guessed(entry, requestText.length, reply.bytes);
+    if (!usage) cost = guessed(entry, requestText.length, reply.bytes);
+    else if (usage.cost !== undefined)
+      cost = { micro: Math.ceil(usage.cost * MICRO), listed: true };
+    else
+      cost = costOf(entry.provider, entry.model, usage, entry.at, entry.times);
   }
-  // A call that was not priced from the list and its own token count (a model
-  // that is not listed, or a reply with no count) shows so in the overview.
+  // A call that was priced neither from what its reply says it cost nor from
+  // the list and its own token count (a model that is not listed, or a reply
+  // with no count) shows so in the overview.
   const priced = cost.listed ? 1 : 0;
+  const month = monthOf(entry.at);
   const day = new Date(entry.at).toISOString().slice(0, 10);
   const log = `${entry.uid}/${day}/${entry.id}.json`;
   let requestBody = requestText;
@@ -468,9 +545,13 @@ async function record(env, db, entry, requestText, replyStream) {
         log,
         entry.words
       ),
+    // A call that began last month and ends after the first one of this month
+    // counts in the total only.
     db
-      .prepare("UPDATE keys SET spent_micro = spent_micro + ? WHERE uid = ?")
-      .bind(cost.micro, entry.uid),
+      .prepare(
+        "UPDATE keys SET spent_micro = spent_micro + ?, month_micro = CASE WHEN month = ? THEN month_micro + ? WHEN month < ? THEN ? ELSE month_micro END, month = MAX(month, ?) WHERE uid = ?"
+      )
+      .bind(cost.micro, month, cost.micro, month, cost.micro, month, entry.uid),
   ]);
   // The charge is written first, so a log that fails to store loses no charge.
   await env.LOGS.put(
@@ -516,7 +597,7 @@ export async function gateway(request, env, ctx) {
   const row = key.startsWith("aw_")
     ? await db
         .prepare(
-          "SELECT k.uid, k.spent_micro, g.status, g.key_dollars FROM keys k LEFT JOIN grants g ON g.uid = k.uid WHERE k.key_hash = ?"
+          "SELECT k.uid, k.spent_micro, k.month, k.month_micro, g.status, g.kind, g.key_dollars FROM keys k LEFT JOIN grants g ON g.uid = k.uid WHERE k.key_hash = ?"
         )
         .bind(await sha256(key))
         .first()
@@ -529,10 +610,19 @@ export async function gateway(request, env, ctx) {
       "authentication_error"
     );
   }
-  if (row.spent_micro >= limit) {
+  if (row.kind === "plans" && !provider.plans) {
+    return refuse(
+      403,
+      `This Antiwork key is for DeepSeek and Google models, at ${url.origin}/openrouter.`,
+      "permission_error"
+    );
+  }
+  if (usedOf(row) >= limit) {
     return refuse(
       402,
-      "This Antiwork key has used all of its credits.",
+      row.kind === "plans"
+        ? "This Antiwork key has used all of its credits for this month. They start again on the 1st."
+        : "This Antiwork key has used all of its credits.",
       "insufficient_quota"
     );
   }
@@ -554,20 +644,40 @@ export async function gateway(request, env, ctx) {
       "Background replies are not open through an Antiwork key."
     );
   }
+  // `models` is the list OpenRouter falls back on, from first to last. With no
+  // name at all it picks a model itself.
+  const asked = [].concat(body.model ?? [], body.models ?? []);
+  if (
+    post &&
+    name === "openrouter" &&
+    (asked.length === 0 || !asked.every(opens))
+  ) {
+    return refuse(
+      404,
+      "An Antiwork key opens DeepSeek and Google models here, by their OpenRouter names, for example deepseek/deepseek-v4-pro or google/gemini-3.8-flash. Models that make video are not open."
+    );
+  }
   const stream =
     body.stream === true || path.includes(":streamGenerateContent");
-  // OpenAI and DeepSeek count the tokens of a stream only when asked to.
   let sent = requestText;
   if (stream && path.endsWith("/chat/completions")) {
-    sent = JSON.stringify({
-      ...body,
-      stream_options: { ...(body.stream_options || {}), include_usage: true },
-    });
+    // OpenAI and DeepSeek count the tokens of a stream only when asked to.
+    body.stream_options = {
+      ...(body.stream_options || {}),
+      include_usage: true,
+    };
+    sent = JSON.stringify(body);
+  }
+  if (post && name === "openrouter") {
+    // OpenRouter passes a call on to a company that runs the model. This keeps
+    // it to the ones that don't collect what they are sent.
+    body.provider = { ...(body.provider || {}), data_collection: "deny" };
+    sent = JSON.stringify(body);
   }
   const model =
     name === "google"
       ? (path.match(/\/models\/([\w.-]+):/) || [])[1] || ""
-      : String(body.model || "");
+      : String(asked[0] || "");
 
   const headers = new Headers();
   for (const [header, value] of request.headers) {
@@ -617,6 +727,10 @@ export async function gateway(request, env, ctx) {
   replyHeaders.delete("content-length");
   replyHeaders.delete("content-encoding");
   replyHeaders.delete("set-cookie");
+  if (!post && name === "openrouter" && upstream.ok) {
+    const { data } = await upstream.json();
+    return Response.json({ data: data.filter((model) => opens(model.id)) });
+  }
   if (!post || !upstream.body) {
     return new Response(upstream.body, {
       status: upstream.status,
