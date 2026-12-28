@@ -12,7 +12,7 @@ export const metadata = social({
 // is. Change those, change this page.
 export default function Terms() {
   return (
-    <Legal title="Terms" changed="December 27, 2026">
+    <Legal title="Terms" changed="December 28, 2026">
       <p className="mt-4">
         These are the terms of the Antiwork grants. Antiwork is a Gumroad
         project. By sending an application you agree to them.
@@ -33,18 +33,11 @@ export default function Terms() {
       </Part>
 
       <Part name="What a grant is">
-        <p>There are two, and you pick one when you apply.</p>
         <p>
           Up to $2,000 a month: a seat on our Claude team, a seat on our ChatGPT
           workspace for Codex, and usage past the seats, up to $2,000 a month in
-          all. There are 10 spots for 2027.
+          all. It is accounts and usage, not money. There are 10 spots for 2027.
         </p>
-        <p>
-          Up to $200 a month: the same two seats with their normal limits, and
-          an API key for DeepSeek and Google models, up to $200 a month in all.
-          There may be more than 10 spots.
-        </p>
-        <p>Both are accounts and usage, not money.</p>
       </Part>
 
       <Part name="Training">
@@ -56,9 +49,9 @@ export default function Terms() {
 
       <Part name="Who decides">
         <p>
-          Antiwork accepts or declines each application. The grant you pick is
-          part of that decision. Antiwork can end a grant at any time. When a
-          grant ends, its seats and its key end with it.
+          Antiwork accepts or declines each application. Antiwork can end a
+          grant at any time. When a grant ends, its seats end with it, and so
+          does its key if it has one.
         </p>
       </Part>
 
@@ -77,10 +70,9 @@ export default function Terms() {
 
       <Part name="API keys">
         <p>
-          Every $200 grant comes with a key, which has a limit for each month. A
-          few $2,000 grants also include credits on a key. Those credits are
-          once, not each month. Everything sent with a key, and every reply, is
-          stored and read by us. See{" "}
+          A few grants also include an API key. Its limit, and whether that is
+          once or for each month, is on your grant page. Everything sent with a
+          key, and every reply, is stored and read by us. See{" "}
           <a href="/privacy" className="text-fg underline">
             Privacy
           </a>

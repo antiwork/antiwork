@@ -36,21 +36,21 @@
     "GITHUB_REPO": "antiwork/artist-applications",
     // $1,000 of lifetime Gumroad sales, net of refunds.
     "MIN_CENTS": "100000",
-    // What each of the two grants comes to in a month, in dollars ("Grants" in
-    // the README). The larger one is a creator's Claude and ChatGPT seats plus
-    // the usage allowed past them; the smaller one is the same seats plus a key
-    // for DeepSeek and Google models. The seats and their limits are set in
-    // Claude and ChatGPT; these are the numbers their grant page states, and the
-    // smaller one is the most their key can be set to.
+    // What a grant comes to in a month, in dollars: a creator's Claude and
+    // ChatGPT seats plus the usage allowed past them. The seats and their
+    // limits are set in Claude and ChatGPT; this is the number the grant page
+    // states. PLANS_MONTHLY_DOLLARS is the same for a grant of kind "plans",
+    // which the site does not offer ("Grants" in the README), and the most that
+    // its key can be set to.
     "GRANT_MONTHLY_DOLLARS": "2000",
     "PLANS_MONTHLY_DOLLARS": "200",
-    // How many of the larger grants there are for 2027. The home page shows how
-    // many are taken (GET /api/spots). The smaller one has no such number.
+    // How many grants there are for 2027. The home page shows how many are
+    // taken (GET /api/spots). Those of kind "plans" are not counted.
     "GRANT_SPOTS": "10",
     // The options that take applications now (keys of OPTIONS in
-    // worker/index.js). The two grants are open: "idea" is the one of up to
-    // $2,000 a month, "plans" the one of up to $200. The two jobs are closed.
-    "OPEN_OPTIONS": "idea,plans",
+    // worker/index.js). The grant ("idea") is open and the two jobs are
+    // closed.
+    "OPEN_OPTIONS": "idea",
     // ADMIN_GUMROAD_IDS, the Gumroad user IDs (comma list) that may open
     // /admin, is a Worker secret from the repository secret
     // APPLY_ADMIN_GUMROAD_IDS, so the IDs stay out of this public repo.

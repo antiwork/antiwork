@@ -10,9 +10,10 @@ import { store } from "./store.js";
 // starts.
 export const STATES = {
   status: ["applied", "accepted", "declined", "ended"],
-  // Which of the two grants it is. Both are a seat on the Claude team and one
-  // on the ChatGPT workspace. "usage" is up to GRANT_MONTHLY_DOLLARS a month:
-  // the seats, and what they use past them. "plans" is up to
+  // Both kinds are a seat on the Claude team and one on the ChatGPT workspace.
+  // "usage" is the grant that the site offers, up to GRANT_MONTHLY_DOLLARS a
+  // month: the seats, and what they use past them. "plans" is not offered, and
+  // no application makes one; it is set through the API. It is up to
   // PLANS_MONTHLY_DOLLARS a month: the seats and nothing past them, and a key
   // for DeepSeek and Google models.
   kind: ["usage", "plans"],
@@ -168,7 +169,7 @@ function moved(values, was) {
 }
 
 // The apply form's part: the row of someone who has just sent a pitch, for a
-// grant of the kind they picked. A creator whose grant is running keeps it as
+// grant of the kind that the form offers. A creator whose grant is running keeps it as
 // it is, with the address their invites went to; anyone else is "applied"
 // again.
 export async function applied(

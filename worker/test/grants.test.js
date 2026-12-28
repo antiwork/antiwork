@@ -47,12 +47,8 @@ const events = async (env, uid) =>
       .all()
   ).results.map((event) => ({ ...event, changed: JSON.parse(event.changed) }));
 
-// Sends a pitch as a signed-in seller, for the $2,000 grant unless `option`
-// says the other. GitHub files it as issue `number`.
-async function pitch(
-  env,
-  { uid = "u_1", email = "ada@example.com", number, option = "idea" }
-) {
+// Sends a pitch as a signed-in seller. GitHub files it as issue `number`.
+async function pitch(env, { uid = "u_1", email = "ada@example.com", number }) {
   const session = await sign(
     {
       uid,
@@ -72,7 +68,7 @@ async function pitch(
   return worker.fetch(
     new Request(`${ORIGIN}/apply/submit`, {
       method: "POST",
-      body: new URLSearchParams({ session, option, pitch: "A game." }),
+      body: new URLSearchParams({ session, option: "idea", pitch: "A game." }),
     }),
     env
   );
@@ -125,39 +121,30 @@ test("pitching again keeps a running grant and the address its invites went to, 
   assert.equal(grant.issue, 14);
 });
 
-test("the grant they pick is the kind of their row, and a running grant keeps its own", async () => {
-  const env = { ...makeEnv(), OPEN_OPTIONS: "idea,plans" };
-  await pitch(env, { number: 12, option: "plans" });
-  let grant = await grantOf("u_1", env);
-  assert.equal(grant.option, "plans");
-  assert.equal(grant.kind, "plans");
-
-  // They pitch again for the other one before we have decided.
-  await pitch(env, { number: 13 });
-  grant = await grantOf("u_1", env);
-  assert.equal(grant.option, "idea");
-  assert.equal(grant.kind, "usage");
-
-  // Yes, and then they ask for the $200 one: the pitch is on the row, and
-  // the grant stays what it is until someone changes it.
-  await setGrant("u_1", { status: "accepted" }, env);
-  await pitch(env, { number: 14, option: "plans" });
-  grant = await grantOf("u_1", env);
-  assert.equal(grant.status, "accepted");
-  assert.equal(grant.option, "plans");
-  assert.equal(grant.issue, 14);
-  assert.equal(grant.kind, "usage");
-
-  // Over, and they come back for the other kind: its limits are to be set.
+test("an application is always for the usage kind, and a running plans grant keeps its own", async () => {
+  const env = makeEnv();
   await setGrant(
     "u_1",
-    { status: "ended", claude_extra_dollars: 900, codex_extra_dollars: 850 },
+    { status: "accepted", kind: "plans", email: "ada@example.com" },
     env
   );
-  await pitch(env, { number: 15, option: "plans" });
+  await pitch(env, { number: 12 });
+  let grant = await grantOf("u_1", env);
+  assert.equal(grant.status, "accepted");
+  assert.equal(grant.issue, 12);
+  assert.equal(grant.kind, "plans");
+
+  // Over, and they apply again: the grant is the other kind, and its limits
+  // are to be set.
+  await setGrant(
+    "u_1",
+    { status: "ended", claude_extra_dollars: 0, codex_extra_dollars: 0 },
+    env
+  );
+  await pitch(env, { number: 13 });
   grant = await grantOf("u_1", env);
   assert.equal(grant.status, "applied");
-  assert.equal(grant.kind, "plans");
+  assert.equal(grant.kind, "usage");
   assert.equal(grant.claude_extra_dollars, null);
   assert.equal(grant.codex_extra_dollars, null);
 });
@@ -903,12 +890,22 @@ test("when the grants are all given, /apply says the spots are full and takes no
   const sent = await worker.fetch(
     new Request(`${ORIGIN}/apply/submit`, {
       method: "POST",
-      body: new URLSearchParams({ session, option: "idea", pitch: "A game" }),
+      body: new URLSearchParams({
+        session,
+        option: "idea",
+        pitch: "A game about <b>bees</b>",
+      }),
     }),
     env
   );
   assert.equal(sent.status, 409);
-  assert.match(await sent.text(), /Spots for 2027 are full\./);
+  const back = await sent.text();
+  assert.match(back, /Spots for 2027 are full\./);
+  // Nobody loses what they wrote.
+  assert.match(
+    back,
+    /<textarea id="pitch" readonly>A game about &lt;b&gt;bees&lt;\/b&gt;<\/textarea>/
+  );
   assert.deepEqual(filed, []);
   assert.equal(await grantOf("u_9", env), null);
 
@@ -935,89 +932,6 @@ test("when the grants are all given, /apply says the spots are full and takes no
   assert.equal(again.status, 303);
   assert.equal(filed.length, 1);
   assert.equal((await grantOf("u_9", env)).status, "applied");
-});
-
-test("when the $2,000 spots are gone the $200 grant is still open, and nobody loses what they wrote", async () => {
-  const env = {
-    ...makeEnv(),
-    GRANT_SPOTS: "1",
-    OPEN_OPTIONS: "idea,plans",
-    GUMROAD_CLIENT_ID: "id",
-  };
-  const cookie = await sessionOf(env);
-  const formAt = async (path) => {
-    const response = await worker.fetch(
-      new Request(`${ORIGIN}${path}`, { headers: { cookie } }),
-      env
-    );
-    return { status: response.status, html: await response.text() };
-  };
-  const both = await formAt("/apply");
-  assert.match(both.html, /value="idea"/);
-  assert.match(both.html, /value="plans"/);
-  const session = both.html.match(/name="session" value="([^"]+)"/)[1];
-
-  // The one spot goes while that form is open.
-  await setGrant("a==", { status: "accepted" }, env);
-  const filed = [];
-  globalThis.fetch = async (url, init) => {
-    filed.push(JSON.parse(init.body));
-    return new Response(JSON.stringify({ number: 7 }), { status: 201 });
-  };
-  const send = (fields) =>
-    worker.fetch(
-      new Request(`${ORIGIN}/apply/submit`, {
-        method: "POST",
-        body: new URLSearchParams({ session, ...fields }),
-      }),
-      env
-    );
-  const late = await send({
-    option: "idea",
-    pitch: "A film about <b>bees</b>.",
-    link: "https://bees.example",
-  });
-  assert.equal(late.status, 409);
-  const back = await late.text();
-  assert.match(back, /<h1>Not sent yet\.<\/h1>/);
-  assert.match(
-    back,
-    /<textarea id="pitch"[^>]*>A film about &lt;b&gt;bees&lt;\/b&gt;\.<\/textarea>/
-  );
-  assert.match(back, /id="link"[^>]*value="https:\/\/bees\.example"/);
-  assert.match(back, /value="plans" checked/);
-  assert.doesNotMatch(back, /value="idea"/);
-  assert.deepEqual(filed, []);
-  assert.equal(await grantOf("u_9", env), null);
-
-  // Whoever comes now gets the form, not a closed door, whichever they ask
-  // for; signed out, they are sent to sign in.
-  for (const path of ["/apply", "/apply?option=idea", "/apply?option=plans"]) {
-    const { status, html } = await formAt(path);
-    assert.equal(status, 200, path);
-    assert.match(
-      html,
-      /All 1 spots at up to \$2,000 a month are taken for 2027\. The other grant is still open\./
-    );
-    assert.match(html, /value="plans" checked/);
-    assert.doesNotMatch(html, /value="idea"|Spots for 2027 are full/);
-    const out = await worker.fetch(new Request(`${ORIGIN}${path}`), env);
-    assert.equal(out.status, 302, path);
-  }
-
-  // Sent for the $200 grant, it is filed.
-  const sent = await send({ option: "plans", pitch: "A film about bees." });
-  assert.equal(sent.status, 303);
-  assert.equal(filed.length, 1);
-  assert.match(filed[0].title, /Up to \$200 a month/);
-  assert.equal((await grantOf("u_9", env)).kind, "plans");
-
-  // $200 grants take no spot, however many there are.
-  await setGrant("a==", { status: "ended" }, env);
-  for (const uid of ["b==", "c==", "d=="]) {
-    await setGrant(uid, { status: "accepted", kind: "plans" }, env);
-  }
-  assert.match((await formAt("/apply")).html, /value="idea"/);
 });
 
 test("full grants close only the grant: an open job still takes applications", async () => {
